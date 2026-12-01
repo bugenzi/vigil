@@ -12,7 +12,7 @@ QtObject {
     // Remembered between runs.
     property Settings settings: Settings {
         category: "look"
-        property int fontSize: 14
+        property int fontSize: 15
         property bool codeFontEverywhere: false
         property bool wrapDiff: true
         property bool sidebarOpen: true
@@ -20,14 +20,14 @@ QtObject {
         // Bumped when the defaults change, so old saved values move once.
         property int version: 0
 
-        // 16 px was the old default and felt big on small laptops: move
-        // people still on it to the new 14 px once, but keep any size they
-        // picked on purpose.
+        // 16 px felt big on small laptops and 14 px a little small, so the
+        // default is now 15 px. People still on an old default move once;
+        // a size picked on purpose is kept.
         Component.onCompleted: {
-            if (version < 2) {
-                if (fontSize === 16)
-                    fontSize = 14;
-                version = 2;
+            if (version < 3) {
+                if (fontSize === 16 || fontSize === 14)
+                    fontSize = 15;
+                version = 3;
             }
         }
     }

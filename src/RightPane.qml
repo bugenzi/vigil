@@ -20,14 +20,16 @@ Rectangle {
     Settings {
         id: saved
         category: "rightPane"
-        property string tab: "graph"
+        // The work log answers "what changed and why", so it comes first.
+        // The graph is an extra view for when you want the map.
+        property string tab: "worklog"
         // Bumped when the default tab changes, so it is shown once to people
         // who had the old default, without overriding a later choice.
         property int version: 0
         Component.onCompleted: {
-            if (version < 1) {
-                tab = "graph";
-                version = 1;
+            if (version < 2) {
+                tab = "worklog";
+                version = 2;
             }
         }
     }
@@ -142,11 +144,11 @@ Rectangle {
                 stretch: true
                 current: saved.tab
                 options: [
-                    { key: "graph", label: qsTr("Graph") },
                     { key: "worklog", label: transcript.fileSummary.length > 0
                           ? qsTr("Work log (%1)").arg(transcript.fileSummary.length) : qsTr("Work log") },
                     { key: "git", label: repo.files.length > 0
-                          ? qsTr("Git (%1)").arg(repo.files.length) : qsTr("Git") }
+                          ? qsTr("Git (%1)").arg(repo.files.length) : qsTr("Git") },
+                    { key: "graph", label: qsTr("Map") }
                 ]
                 onPicked: key => saved.tab = key
             }

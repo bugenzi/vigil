@@ -35,6 +35,9 @@ Rectangle {
     property bool autoFit: true
     // Bumped on every paint, so overlays placed on nodes follow them.
     property int frame: 0
+    // Width of the widest label drawn last time, so "Fit" can leave room
+    // for labels on both sides of the graph.
+    property real labelRoom: 90
     // Bumped whenever the transcript's graph data changes.
     property int revision: 0
 
@@ -148,12 +151,14 @@ Rectangle {
         const b = Sim.bounds(sim);
         const top = toolbar.height + Style.gap;
         const bottom = cardBottom > 0 ? cardBottom : legend.visible ? Math.min(legend.height, height * 0.3) : 0;
-        // Labels sit to the right of nodes, so leave them some room there.
-        const availW = Math.max(80, width - cardRoom - 2 * Style.pad - 90);
+        // A label sits beside its node, on whichever side has room, so the
+        // outermost nodes need room for one label on each side.
+        const side = Math.min(labelRoom, (width - cardRoom) * 0.22);
+        const availW = Math.max(80, width - cardRoom - 2 * Style.pad - 2 * side);
         const availH = Math.max(80, height - top - bottom - 2 * Style.pad);
         const z = Math.max(0.3, Math.min(1.6, Math.min(availW / Math.max(1, b.w), availH / Math.max(1, b.h))));
         // Centre of the free area, in screen units, mapped back to the world.
-        const freeCx = (width - cardRoom) / 2 - 30;
+        const freeCx = (width - cardRoom) / 2;
         const freeCy = top + (height - top - bottom) / 2;
         return {
             zoom: z,
@@ -417,6 +422,16 @@ Rectangle {
             const lh = labelPx + 6;
             const padX = 5;
             const placed = [];
+            let widest = 0;
+            // Labels stay inside the view: a spot that would run past an edge
+            // is skipped, and the last resort is nudged back in.
+            const edge = 4;
+            const inside = box => box.x >= edge && box.x + box.w <= width - edge && box.y >= 0 && box.y + box.h <= height;
+            const nudge = box => ({
+                x: Math.max(edge, Math.min(width - edge - box.w, box.x)),
+                y: Math.max(0, Math.min(height - box.h, box.y)),
+                w: box.w, h: box.h
+            });
             // A soft dark pill under each label, so it reads over lines and dots.
             const pill = (box, alpha) => {
                 ctx.globalAlpha = alpha * 0.85;
@@ -499,6 +514,7 @@ Rectangle {
                 ctx.font = font(labelPx - 2, "bold");
                 const tagW = newTag ? ctx.measureText(qsTr("new")).width + 10 : 0;
                 const w = tw + 2 * padX + (newTag ? tagW + 4 : 0);
+                widest = Math.max(widest, w);
                 const r = n.r * nodeScale + (n.kind === "file" && n.data.edits > 0 ? 4 : 0) + (n.id === selected ? 9 : 5);
                 const spots = [
                     { x: x + r - 2, y: y - lh / 2 },
@@ -509,7 +525,7 @@ Rectangle {
                 let spot = null;
                 for (const s of spots) {
                     const box = { x: s.x, y: s.y, w: w, h: lh };
-                    if (!placed.some(p => Sim.overlaps(p, box))) {
+                    if (inside(box) && !placed.some(p => Sim.overlaps(p, box))) {
                         spot = box;
                         break;
                     }
@@ -517,7 +533,10 @@ Rectangle {
                 if (!spot) {
                     if (!strong && !inFocus)
                         continue;
-                    spot = { x: spots[0].x, y: spots[0].y, w: w, h: lh };
+                    // Beside the node, on the side with more room, pushed
+                    // inside the view.
+                    const s = x + r + w <= width - edge || x - r - w < edge && width - x > x ? spots[0] : spots[1];
+                    spot = nudge({ x: s.x, y: s.y, w: w, h: lh });
                 }
                 placed.push(spot);
                 pill(spot, la);
@@ -537,6 +556,8 @@ Rectangle {
             }
 
             placeWords();
+            if (widest > 0 && Math.abs(widest - view.labelRoom) > 4)
+                view.labelRoom = widest;
             ctx.globalAlpha = 1;
             ctx.font = font(labelPx - 1, "normal");
             ctx.textAlign = "center";
@@ -684,10 +705,13 @@ Rectangle {
         // Below and to the right of the pointer's node (above it in the
         // lower half), clear of the node's own label.
         readonly property real nodeR: node ? node.r * Math.pow(view.zoom, 0.75) : 0
+        // The text wraps to whatever room the pane has, never past its edge.
+        readonly property real textRoom: Math.max(Style.base * 6, Math.min(Style.base * 26, view.width - 2 * Style.gap - 2 * Style.pad))
         x: node ? Math.max(Style.gap, Math.min(view.width - width - Style.gap, view.screenX(node) + nodeR + 6)) : x
-        y: node ? (view.screenY(node) > view.height * 0.6 ? view.screenY(node) - height - nodeR - 16
-                                                          : view.screenY(node) + nodeR + 16) : y
-        width: Math.min(view.width - 2 * Style.gap, bubbleCol.implicitWidth + 2 * Style.pad)
+        y: node ? Math.max(Style.gap, Math.min(view.height - height - Style.gap,
+                     view.screenY(node) > view.height * 0.6 ? view.screenY(node) - height - nodeR - 16
+                                                            : view.screenY(node) + nodeR + 16)) : y
+        width: bubbleCol.width + 2 * Style.pad
         height: bubbleCol.implicitHeight + 2 * Style.gap
         radius: Style.radius
         color: Style.raised
@@ -697,10 +721,11 @@ Rectangle {
             id: bubbleCol
             x: Style.pad
             y: Style.gap
-            width: Math.min(implicitWidth, view.width - 2 * Style.gap - 2 * Style.pad)
+            width: Math.min(bubble.textRoom, Math.max(bubbleTitle.implicitWidth, bubbleFacts.implicitWidth))
             spacing: 2
             Text {
-                width: Math.min(implicitWidth, Style.base * 26)
+                id: bubbleTitle
+                width: parent.width
                 text: !bubble.node ? "" : bubble.node.kind === "turn" ? qsTr("Turn %1 · your prompt").arg(bubble.node.data.turn)
                                                                      : bubble.node.data.label
                 wrapMode: Text.WrapAtWordBoundaryOrAnywhere
@@ -711,7 +736,8 @@ Rectangle {
                 font.letterSpacing: Style.letterSpacing
             }
             Text {
-                width: Math.min(implicitWidth, Style.base * 26)
+                id: bubbleFacts
+                width: parent.width
                 text: !bubble.node ? "" : bubble.node.kind === "turn" ? bubble.node.data.label
                       : view.fileFacts(bubble.node.data)
                 wrapMode: Text.WrapAtWordBoundaryOrAnywhere

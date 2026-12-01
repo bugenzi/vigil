@@ -138,7 +138,7 @@ Rectangle {
                     color: Style.text
                     font.family: Style.uiFont
                     font.pixelSize: Style.base
-                    font.weight: Font.DemiBold
+                    font.weight: Font.Medium
                     font.letterSpacing: Style.letterSpacing
                     ToolTip.visible: repoHover.hovered && truncated
                     ToolTip.text: Style.shortPath(repo.root)
@@ -181,7 +181,7 @@ Rectangle {
                 anchors.bottom: parent.bottom
                 width: parent.width
                 height: 1
-                color: Style.line
+                color: Style.hairline
             }
         }
 
@@ -228,7 +228,7 @@ Rectangle {
                     anchors.centerIn: parent
                     height: 1
                     width: parent.width
-                    color: Style.line
+                    color: Style.hairline
                 }
             }
 
@@ -283,7 +283,7 @@ Rectangle {
                         color: Style.dim
                         font.family: Style.uiFont
                         font.pixelSize: Style.small
-                        font.weight: Font.DemiBold
+                        font.weight: Font.Medium
                         font.letterSpacing: Style.letterSpacing
                     }
                 }
@@ -360,7 +360,7 @@ Rectangle {
                                 color: Style.text
                                 font.family: Style.uiFont
                                 font.pixelSize: Style.base
-                                font.weight: Font.DemiBold
+                                font.weight: Font.Medium
                                 font.letterSpacing: Style.letterSpacing
                             }
                             Text {
@@ -378,7 +378,7 @@ Rectangle {
                         TagLabel {
                             visible: fileRow.byClaude
                             text: qsTr("Claude")
-                            tone: theme.accent
+                            tone: Style.dim
                             ToolTip.visible: claudeHover.hovered
                             ToolTip.text: qsTr("Changed in this chat")
                             HoverHandler { id: claudeHover }
@@ -395,7 +395,7 @@ Rectangle {
 
                         QuietButton {
                             compact: true
-                            primary: !fileRow.inStaged
+                            primary: false
                             text: fileRow.inStaged ? qsTr("Unstage") : qsTr("Stage")
                             ToolTip.visible: hovered
                             ToolTip.delay: 600
@@ -433,7 +433,7 @@ Rectangle {
             Rectangle {
                 width: parent.width
                 height: 1
-                color: Style.line
+                color: Style.hairline
             }
 
             ColumnLayout {

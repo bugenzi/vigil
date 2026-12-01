@@ -111,7 +111,7 @@ Rectangle {
                 color: Style.text
                 font.family: Style.uiFont
                 font.pixelSize: Style.title
-                font.weight: Font.DemiBold
+                font.weight: Font.Medium
                 font.letterSpacing: Style.letterSpacing
             }
             QuietButton {
@@ -233,7 +233,7 @@ Rectangle {
                     color: Style.dim
                     font.family: Style.uiFont
                     font.pixelSize: Style.small
-                    font.weight: Font.DemiBold
+                    font.weight: Font.Medium
                     font.letterSpacing: Style.letterSpacing
                 }
             }

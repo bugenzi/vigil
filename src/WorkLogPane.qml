@@ -139,7 +139,7 @@ Rectangle {
         id: smallMetrics
         font.family: Style.uiFont
         font.pixelSize: Style.small
-        font.weight: Font.DemiBold
+        font.weight: Font.Medium
     }
 
     // Nothing to show yet.
@@ -166,7 +166,7 @@ Rectangle {
                 anchors.centerIn: parent
                 height: 1
                 width: parent.width
-                color: Style.line
+                color: Style.hairline
             }
         }
 
@@ -221,7 +221,7 @@ Rectangle {
                     height: planCol.implicitHeight + 2 * Style.gap
                     radius: Math.min(8, theme.radius)
                     color: Style.panel
-                    border.color: Style.line
+                    border.color: Style.hairline
 
                     ColumnLayout {
                         id: planCol
@@ -255,7 +255,7 @@ Rectangle {
                                     color: Style.text
                                     font.family: Style.uiFont
                                     font.pixelSize: Style.base
-                                    font.weight: Font.DemiBold
+                                    font.weight: Font.Medium
                                     font.letterSpacing: Style.letterSpacing
                                 }
                                 Text {
@@ -322,7 +322,7 @@ Rectangle {
                                         color: todoRow.now ? Style.text : Style.dim
                                         font.family: Style.uiFont
                                         font.pixelSize: Style.small
-                                        font.weight: Font.DemiBold
+                                        font.weight: Font.Medium
                                         font.letterSpacing: Style.letterSpacing
                                     }
                                     BodyText {
@@ -371,7 +371,7 @@ Rectangle {
                             color: Style.text
                             font.family: Style.uiFont
                             font.pixelSize: Style.base
-                            font.weight: Font.DemiBold
+                            font.weight: Font.Medium
                             font.letterSpacing: Style.letterSpacing
                         }
                         Text {
@@ -404,7 +404,7 @@ Rectangle {
                     color: Style.dim
                     font.family: Style.uiFont
                     font.pixelSize: Style.small
-                    font.weight: Font.DemiBold
+                    font.weight: Font.Medium
                     font.letterSpacing: Style.letterSpacing
                 }
                 BodyText {
@@ -489,7 +489,7 @@ Rectangle {
                             color: Style.text
                             font.family: Style.uiFont
                             font.pixelSize: Style.base
-                            font.weight: Font.DemiBold
+                            font.weight: Font.Medium
                             font.letterSpacing: Style.letterSpacing
                         }
                         Text {
@@ -524,7 +524,7 @@ Rectangle {
                             color: theme.accent
                             font.family: Style.uiFont
                             font.pixelSize: Style.small
-                            font.weight: Font.DemiBold
+                            font.weight: Font.Medium
                             font.letterSpacing: Style.letterSpacing
                         }
                         Text {
@@ -534,7 +534,7 @@ Rectangle {
                             color: Style.removedBar
                             font.family: Style.uiFont
                             font.pixelSize: Style.small
-                            font.weight: Font.DemiBold
+                            font.weight: Font.Medium
                             font.letterSpacing: Style.letterSpacing
                         }
                     }
@@ -579,7 +579,7 @@ Rectangle {
                                     color: Style.text
                                     font.family: Style.uiFont
                                     font.pixelSize: Style.title
-                                    font.weight: Font.DemiBold
+                                    font.weight: Font.Medium
                                     font.letterSpacing: Style.letterSpacing
                                 }
                                 Text {
@@ -630,7 +630,7 @@ Rectangle {
                         anchors.bottom: parent.bottom
                         width: parent.width
                         height: 1
-                        color: Style.line
+                        color: Style.hairline
                     }
                 }
 
@@ -706,7 +706,7 @@ Rectangle {
                                     color: Style.text
                                     font.family: Style.uiFont
                                     font.pixelSize: Style.base
-                                    font.weight: Font.DemiBold
+                                    font.weight: Font.Medium
                                     font.letterSpacing: Style.letterSpacing
                                 }
                                 Text {
@@ -747,7 +747,7 @@ Rectangle {
                                         color: Style.dim
                                         font.family: Style.uiFont
                                         font.pixelSize: Style.small
-                                        font.weight: Font.DemiBold
+                                        font.weight: Font.Medium
                                         font.letterSpacing: Style.letterSpacing
                                     }
                                     BodyText {
@@ -786,7 +786,7 @@ Rectangle {
                                         color: Style.removedBar
                                         font.family: Style.uiFont
                                         font.pixelSize: Style.base
-                                        font.weight: Font.DemiBold
+                                        font.weight: Font.Medium
                                         font.letterSpacing: Style.letterSpacing
                                     }
                                     BodyText {

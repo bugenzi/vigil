@@ -36,9 +36,18 @@ Item {
         id: userView
         Rectangle {
             implicitHeight: userCol.implicitHeight + 14
-            radius: Math.min(10, Math.max(4, theme.radius))
-            color: Style.tint(theme.accent, 0.10)
-            border.color: Style.tint(theme.accent, 0.30)
+            radius: Style.radius
+            color: Style.raised
+            border.color: Style.hairline
+            // A thin accent edge marks your own words, beside the "You" label.
+            Rectangle {
+                x: 0
+                y: Style.radiusSmall
+                width: 2
+                height: parent.height - 2 * Style.radiusSmall
+                radius: 1
+                color: Style.tint(theme.accent, 0.85)
+            }
             Column {
                 id: userCol
                 x: 12

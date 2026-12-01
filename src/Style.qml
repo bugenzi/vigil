@@ -53,10 +53,20 @@ QtObject {
     readonly property int code: Math.max(12, base - 1)
     readonly property real lineHeight: 1.4
     readonly property real letterSpacing: 0.3
-    readonly property int rowHeight: Math.max(32, Math.round(base * 2.4))
-    readonly property int buttonHeight: Math.max(28, Math.round(base * 2))
-    readonly property int gap: Math.max(6, Math.round(base * 0.5))
-    readonly property int pad: Math.max(10, Math.round(base * 0.85))
+    // Heights and spaces sit on a 4 px grid, so edges line up across panes.
+    function grid(v) { return Math.round(v / 4) * 4 }
+    readonly property int rowHeight: Math.max(32, grid(base * 2.4))
+    readonly property int buttonHeight: Math.max(28, grid(base * 2))
+    // The one height every pane's top bar shares.
+    readonly property int barHeight: buttonHeight + 16
+    readonly property int gap: base >= 20 ? 12 : 8
+    readonly property int pad: base >= 18 ? 16 : 12
+    // Corners follow the desktop (theme.radius), capped so small things
+    // don't turn into pills.
+    readonly property int radius: Math.min(8, theme.radius)
+    readonly property int radiusSmall: Math.min(6, theme.radius)
+    // How long hover and selection changes take: quick, but not a jump.
+    readonly property int fast: 140
     readonly property int sidebarWidth: Math.round(base * 15)
 
     // Scrolling. One wheel notch moves about three lines; a touchpad moves
@@ -197,18 +207,30 @@ QtObject {
         }
     }
 
-    // Colours. Dark and calm; the accent comes from the Omarchy theme.
-    readonly property color window: "#101315"
-    readonly property color panel: "#15191c"
-    readonly property color raised: "#1c2125"
-    readonly property color hover: "#232a2f"
-    readonly property color line: "#2a3136"
-    readonly property color selected: "#252d33"
-    readonly property color button: "#262d32"
-    readonly property color buttonHover: "#313a40"
-    readonly property color text: "#e7eaec"
-    readonly property color dim: "#a9b1b8"
-    readonly property color faint: "#7f8a92"
+    // Colours. Dark and calm; the accent comes from the Omarchy theme and is
+    // kept for the few things that matter: the selection, the main button,
+    // and what Claude is working on. Surfaces step up in small amounts
+    // instead of being boxed in, and dividers are 1 px hairlines.
+    readonly property color window: "#0e1113"
+    readonly property color panel: "#13171a"
+    readonly property color raised: "#191e22"
+    readonly property color hover: "#1d2327"
+    readonly property color line: "#232a2f"
+    readonly property color hairline: "#1f2529"
+    readonly property color selected: "#20272c"
+    readonly property color button: "#1b2024"
+    readonly property color buttonHover: "#252c31"
+    readonly property color text: "#e6e9eb"
+    readonly property color dim: "#a5aeb5"
+    readonly property color faint: "#7d8890"
+
+    // The graph: a slightly deeper canvas, soft grey links, and muted
+    // folder colours that never carry meaning alone (the legend names them).
+    readonly property color graphBg: "#0b0e10"
+    readonly property color graphLink: "#77828a"
+    readonly property color graphLabel: "#bcc4ca"
+    readonly property var groupColors: ["#7ea6d8", "#86c29b", "#d6b07a", "#b59ad6", "#d68f9e", "#78c2c2", "#c4c47c", "#9fb0c2"]
+    readonly property color groupNeutral: "#98a2a9"
 
     readonly property color removedBg: "#3a1d1f"
     readonly property color removedBar: "#e5534b"

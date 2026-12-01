@@ -189,7 +189,7 @@ Rectangle {
                 anchors.bottom: parent.bottom
                 width: parent.width
                 height: 1
-                color: Style.line
+                color: Style.hairline
             }
         }
 

@@ -3,27 +3,52 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 
-// The right side of the window: the work log (what Claude changed in this
-// chat, read from the chat itself) or git (what changed in the repository).
-// A big two-part switch on top picks one; the choice is remembered.
+// The right side of the window: the graph (what Claude touched, as a map),
+// the work log (what Claude changed in this chat, read from the chat itself)
+// or git (what changed in the repository). A switch on top picks one; the
+// choice is remembered.
 Rectangle {
     id: right
     color: Style.window
 
     readonly property bool activeFocusInside: saved.tab === "git" ? changesPane.activeFocusInside
-                                                                  : workLog.activeFocusInside
+                                            : saved.tab === "graph" ? graph.activeFocus
+                                            : workLog.activeFocusInside
+    readonly property string tab: saved.tab
+    readonly property alias graph: graph
 
     Settings {
         id: saved
         category: "rightPane"
-        property string tab: "worklog"
+        property string tab: "graph"
+        // Bumped when the default tab changes, so it is shown once to people
+        // who had the old default, without overriding a later choice.
+        property int version: 0
+        Component.onCompleted: {
+            if (version < 1) {
+                tab = "graph";
+                version = 1;
+            }
+        }
     }
 
     function focusList() {
         if (saved.tab === "git")
             changesPane.focusList();
+        else if (saved.tab === "graph")
+            graph.forceActiveFocus();
         else
             workLog.focusList();
+    }
+
+    function showGraph() {
+        saved.tab = "graph";
+    }
+    function clearGraphSelection() {
+        if (graph.selectedId === "")
+            return false;
+        graph.select("");
+        return true;
     }
 
     // Shows one file in the work log.
@@ -103,7 +128,7 @@ Rectangle {
 
         Rectangle {
             Layout.fillWidth: true
-            Layout.preferredHeight: tabSwitch.implicitHeight + 16
+            Layout.preferredHeight: Math.max(Style.barHeight, tabSwitch.implicitHeight + 12)
             color: Style.panel
 
             SegmentedSwitch {
@@ -113,10 +138,11 @@ Rectangle {
                 anchors.verticalCenter: parent.verticalCenter
                 anchors.leftMargin: 8
                 anchors.rightMargin: 8
-                big: !win.narrow
+                big: false
                 stretch: true
                 current: saved.tab
                 options: [
+                    { key: "graph", label: qsTr("Graph") },
                     { key: "worklog", label: transcript.fileSummary.length > 0
                           ? qsTr("Work log (%1)").arg(transcript.fileSummary.length) : qsTr("Work log") },
                     { key: "git", label: repo.files.length > 0
@@ -128,15 +154,29 @@ Rectangle {
                 anchors.bottom: parent.bottom
                 width: parent.width
                 height: 1
-                color: Style.line
+                color: Style.hairline
             }
         }
 
         StackLayout {
             Layout.fillWidth: true
             Layout.fillHeight: true
-            currentIndex: saved.tab === "git" ? 1 : 0
+            currentIndex: saved.tab === "git" ? 2 : saved.tab === "graph" ? 0 : 1
 
+            // The graph moves to a layer over the whole window in big view
+            // and comes back here after, keeping its layout and selection.
+            Item {
+                id: graphSlot
+                GraphView {
+                    id: graph
+                    parent: win.bigGraph ? win.bigLayer : graphSlot
+                    anchors.fill: parent
+                    big: win.bigGraph
+                    onBigRequested: on => win.bigGraph = on
+                    onShowChanges: path => win.showFile(path)
+                    onShowInChat: row => win.showChatRow(row)
+                }
+            }
             WorkLogPane {
                 id: workLog
                 onGitDiffRequested: path => right.showGit(path)

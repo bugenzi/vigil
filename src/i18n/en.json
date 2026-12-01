@@ -1,11 +1,13 @@
 {
-  "%n files": { "one": "%n file", "other": "%n files" },
-  "%n changes": { "one": "%n change", "other": "%n changes" },
-  "%n min ago": { "one": "%n min ago", "other": "%n min ago" },
-  "%n hours ago": { "one": "%n hour ago", "other": "%n hours ago" },
-  "%n days ago": { "one": "%n day ago", "other": "%n days ago" },
-  "Show all %n lines": { "one": "Show %n line", "other": "Show all %n lines" },
-  "Commit (%n files)": { "one": "Commit (%n file)", "other": "Commit (%n files)" },
-  "%n edits": { "one": "%n edit", "other": "%n edits" },
-  "%n failed": { "one": "%n failed", "other": "%n failed" }
+  "%n files": {"one": "%n file", "other": "%n files"},
+  "%n changes": {"one": "%n change", "other": "%n changes"},
+  "%n min ago": {"one": "%n min ago", "other": "%n min ago"},
+  "%n hours ago": {"one": "%n hour ago", "other": "%n hours ago"},
+  "%n days ago": {"one": "%n day ago", "other": "%n days ago"},
+  "Show all %n lines": {"one": "Show %n line", "other": "Show all %n lines"},
+  "Commit (%n files)": {"one": "Commit (%n file)", "other": "Commit (%n files)"},
+  "%n edits": {"one": "%n edit", "other": "%n edits"},
+  "%n failed": {"one": "%n failed", "other": "%n failed"},
+  "%n prompts": {"one": "%n prompt", "other": "%n prompts"},
+  "%1 tokens read and %2 written, over %n turns": {"one": "%1 tokens read and %2 written, over %n turn", "other": "%1 tokens read and %2 written, over %n turns"}
 }

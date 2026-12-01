@@ -7,6 +7,10 @@
         <file alias="ChatRow.qml">ChatRow.qml</file>
         <file alias="DiffLine.qml">DiffLine.qml</file>
         <file alias="DiffView.qml">DiffView.qml</file>
+        <file alias="GraphCard.qml">GraphCard.qml</file>
+        <file alias="GraphLegend.qml">GraphLegend.qml</file>
+        <file alias="GraphSim.js">GraphSim.js</file>
+        <file alias="GraphView.qml">GraphView.qml</file>
         <file alias="HelpOverlay.qml">HelpOverlay.qml</file>
         <file alias="Main.qml">Main.qml</file>
         <file alias="MiniDiff.qml">MiniDiff.qml</file>
@@ -22,6 +26,7 @@
         <file alias="Style.qml">Style.qml</file>
         <file alias="TagLabel.qml">TagLabel.qml</file>
         <file alias="ToolCard.qml">ToolCard.qml</file>
+        <file alias="UsageLine.qml">UsageLine.qml</file>
         <file alias="WorkLogPane.qml">WorkLogPane.qml</file>
         <file alias="i18n/en.json">i18n/en.json</file>
     </qresource>

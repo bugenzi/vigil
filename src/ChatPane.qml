@@ -14,7 +14,7 @@ Rectangle {
     readonly property bool hasChat: transcript.file !== ""
     // True while the Bypass question or the mode menu is open, so the
     // window can treat them like its other overlays.
-    readonly property bool dialogOpen: bypassDialog.visible || modeMenu.visible
+    readonly property bool dialogOpen: bypassDialog.visible || modeMenu.visible || modelPicker.menuOpen || effortPicker.menuOpen
     // Text column width: about 72 characters, so lines stay easy to follow.
     readonly property int columnWidth: Math.min(width - 2 * Style.pad, Math.round(metrics.averageCharacterWidth * 72) + 2 * Style.pad)
 
@@ -98,13 +98,16 @@ Rectangle {
         category: "chat"
         property string permissionMode: "auto"
         property string model: ""
+        property string effort: ""
         Component.onCompleted: {
             const mode = permissionMode;
             const m = model;
+            const e = effort;
             // Bypass is never switched on by itself at start: each run
             // begins in a mode that asks before risky commands.
             chat.permissionMode = mode === "bypassPermissions" ? "auto" : mode;
             chat.model = m;
+            chat.effort = e;
             pane.settingsRestored = true;
         }
     }
@@ -116,6 +119,7 @@ Rectangle {
                 return;
             chatSettings.permissionMode = chat.permissionMode;
             chatSettings.model = chat.model;
+            chatSettings.effort = chat.effort;
         }
         function onFinished(ok) {
             if (ok && chat.queued.length === 0)
@@ -145,7 +149,7 @@ Rectangle {
         // ---- Top bar, one line: what this chat is, and where it runs.
         Rectangle {
             Layout.fillWidth: true
-            Layout.preferredHeight: Style.buttonHeight + 12
+            Layout.preferredHeight: Style.barHeight
             color: Style.panel
 
             RowLayout {
@@ -175,7 +179,7 @@ Rectangle {
                     color: Style.text
                     font.family: Style.uiFont
                     font.pixelSize: Style.title
-                    font.weight: Font.DemiBold
+                    font.weight: Font.Medium
                     font.letterSpacing: Style.letterSpacing
                 }
                 // The folder, only when there is room for it beside the title.
@@ -208,8 +212,14 @@ Rectangle {
                 anchors.bottom: parent.bottom
                 width: parent.width
                 height: 1
-                color: Style.line
+                color: Style.hairline
             }
+        }
+
+        // ---- Tokens: how full the context is, and how much the chat used.
+        UsageLine {
+            Layout.fillWidth: true
+            Layout.preferredHeight: implicitHeight
         }
 
         // ---- The conversation. Drawn above the composer so the "Jump to
@@ -374,7 +384,7 @@ Rectangle {
             Rectangle {
                 width: parent.width
                 height: 1
-                color: Style.line
+                color: Style.hairline
             }
 
             ColumnLayout {
@@ -422,7 +432,7 @@ Rectangle {
                         Layout.preferredHeight: Style.buttonHeight
                         radius: Math.min(6, theme.radius)
                         color: Style.raised
-                        border.color: Style.line
+                        border.color: Style.hairline
 
                         RowLayout {
                             anchors.fill: parent
@@ -434,7 +444,7 @@ Rectangle {
                                 color: Style.dim
                                 font.family: Style.uiFont
                                 font.pixelSize: Style.small
-                                font.weight: Font.DemiBold
+                                font.weight: Font.Medium
                                 font.letterSpacing: Style.letterSpacing
                             }
                             Text {
@@ -600,6 +610,7 @@ Rectangle {
                     }
 
                     OptionPicker {
+                        id: modelPicker
                         label: qsTr("Model")
                         options: [
                             { value: "", text: qsTr("Default") },
@@ -609,6 +620,21 @@ Rectangle {
                         ]
                         value: chat.model
                         onPicked: v => chat.model = v
+                    }
+                    OptionPicker {
+                        id: effortPicker
+                        label: qsTr("Effort")
+                        options: [
+                            { value: "", text: qsTr("Default") },
+                            { value: "low", text: qsTr("Low") },
+                            { value: "medium", text: qsTr("Medium") },
+                            { value: "high", text: qsTr("High") },
+                            { value: "xhigh", text: qsTr("Extra high") },
+                            { value: "max", text: qsTr("Max") }
+                        ]
+                        value: chat.effort
+                        tip: qsTr("How hard Claude thinks before it answers. Higher is slower and uses more tokens.")
+                        onPicked: v => chat.effort = v
                     }
                     Item { Layout.fillWidth: true }
                     Text {
@@ -661,7 +687,7 @@ Rectangle {
                 wrapMode: Text.Wrap
                 font.family: Style.uiFont
                 font.pixelSize: Style.title
-                font.weight: Font.DemiBold
+                font.weight: Font.Medium
                 font.letterSpacing: Style.letterSpacing
             }
             BodyText {

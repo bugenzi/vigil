@@ -32,6 +32,9 @@ ApplicationWindow {
     // Tab and Ctrl+1/2 last moved to.
     property string view: "chat"
     property bool sidebarOpen: Style.settings.sidebarOpen
+    // The graph filling the whole window (G, Esc to come back).
+    property bool bigGraph: false
+    property alias bigLayer: bigLayerItem
 
     // The folder the open chat runs in. It stays put after "New chat", so a
     // new chat starts in the same project.
@@ -132,12 +135,14 @@ ApplicationWindow {
     // Shows one file's story in the work log, switching to the right pane
     // when narrow.
     function showFile(absPath) {
+        bigGraph = false;
         rightPane.showWork(absPath);
         view = "changes";
     }
 
     // Scrolls the chat to one row (from "Show in chat" in the work log).
     function showChatRow(row) {
+        bigGraph = false;
         view = "chat";
         chatPane.showRow(row);
     }
@@ -184,6 +189,15 @@ ApplicationWindow {
         context: Qt.ApplicationShortcut
         enabled: !win.typing && !win.overlayOpen
         onActivated: Qt.quit()
+    }
+    Shortcut {
+        sequence: "G"
+        context: Qt.ApplicationShortcut
+        enabled: !win.typing && !win.overlayOpen
+        onActivated: {
+            rightPane.showGraph();
+            win.bigGraph = !win.bigGraph;
+        }
     }
     Shortcut {
         sequence: "Ctrl+B"
@@ -246,6 +260,12 @@ ApplicationWindow {
         context: Qt.ApplicationShortcut
         enabled: !win.overlayOpen
         onActivated: {
+            if (win.bigGraph && !win.typing) {
+                win.bigGraph = false;
+                return;
+            }
+            if (!win.typing && rightPane.clearGraphSelection())
+                return;
             if (win.typing) {
                 if (chatPane.activeFocusInside)
                     chatPane.focusList();
@@ -281,7 +301,7 @@ ApplicationWindow {
             Rectangle {
                 Layout.fillHeight: true
                 Layout.preferredWidth: 1
-                color: Style.line
+                color: Style.hairline
                 visible: win.sidebarOpen
             }
 
@@ -348,7 +368,7 @@ ApplicationWindow {
                             anchors.centerIn: parent
                             width: 1
                             height: parent.height
-                            color: Style.line
+                            color: Style.hairline
                         }
                     }
 
@@ -369,9 +389,18 @@ ApplicationWindow {
             }
         }
 
+        // Big view: the graph over everything else, until Esc or G.
+        Item {
+            id: bigLayerItem
+            anchors.fill: parent
+            visible: win.bigGraph
+            z: 5
+        }
+
         // A short, calm confirmation at the bottom of the window.
         Rectangle {
             id: toastBox
+            z: 6
             property bool shown: false
             anchors.horizontalCenter: parent.horizontalCenter
             anchors.bottom: parent.bottom

@@ -40,20 +40,26 @@ Button {
         font.letterSpacing: Style.letterSpacing
         font.weight: control.primary ? Font.DemiBold : Font.Medium
         color: control.labelColor
+        Behavior on color { ColorAnimation { duration: Style.fast } }
         horizontalAlignment: Text.AlignHCenter
         verticalAlignment: Text.AlignVCenter
         elide: Text.ElideRight
     }
+    // Plain buttons are quiet: a faint surface and a 1 px hairline that
+    // brighten on hover. `flat` drops both until the pointer is over it.
     background: Rectangle {
-        radius: Math.min(6, theme.radius)
-        color: !control.enabled ? Style.raised
-             : control.primary && control.hovered ? Qt.lighter(theme.accent, 1.12)
+        readonly property bool plain: !control.primary && Qt.colorEqual(control.tone, Style.button)
+        radius: Style.radiusSmall
+        color: !control.enabled ? (control.flat ? "transparent" : Style.panel)
+             : control.primary && control.hovered ? Qt.lighter(theme.accent, 1.1)
              : control.primary ? (control.down ? Qt.darker(theme.accent, 1.15) : theme.accent)
              : control.down ? Style.line
-             : control.hovered ? (Qt.colorEqual(control.tone, Style.button) ? Style.buttonHover : Qt.lighter(control.tone, 1.15))
+             : control.hovered ? (plain ? Style.buttonHover : Qt.lighter(control.tone, 1.15))
+             : control.flat && plain ? "transparent"
              : control.tone
-        border.width: control.visualFocus ? 2 : 0
-        border.color: control.primary ? Style.text : theme.accent
-        Behavior on color { ColorAnimation { duration: 120 } }
+        border.width: control.visualFocus ? 2 : (plain && !control.flat ? 1 : 0)
+        border.color: control.visualFocus ? (control.primary ? Style.text : theme.accent)
+                    : control.hovered ? Style.line : Style.hairline
+        Behavior on color { ColorAnimation { duration: Style.fast } }
     }
 }

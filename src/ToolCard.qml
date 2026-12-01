@@ -71,7 +71,7 @@ Rectangle {
                     color: Style.text
                     font.family: Style.uiFont
                     font.pixelSize: Style.small
-                    font.weight: Font.DemiBold
+                    font.weight: Font.Medium
                     font.letterSpacing: Style.letterSpacing
                 }
                 MouseArea {
@@ -107,7 +107,7 @@ Rectangle {
                 color: Style.removedBar
                 font.family: Style.uiFont
                 font.pixelSize: Style.small
-                font.weight: Font.DemiBold
+                font.weight: Font.Medium
             }
             Text {
                 visible: !card.done

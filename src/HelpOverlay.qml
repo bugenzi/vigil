@@ -21,14 +21,14 @@ Popup {
     background: Rectangle {
         color: Style.panel
         radius: theme.radius
-        border.color: Style.line
+        border.color: Style.hairline
     }
 
     readonly property var groups: [
         { title: qsTr("Anywhere"), keys: [
             ["?", qsTr("Show or hide this help")],
             ["Ctrl+1", qsTr("Go to the chat")],
-            ["Ctrl+2", qsTr("Go to the work log or git")],
+            ["Ctrl+2", qsTr("Go to the graph, work log or git")],
             ["Tab", qsTr("Next pane")],
             ["Ctrl+B", qsTr("Show or hide the chat list")],
             ["Ctrl+K", qsTr("Search chats")],
@@ -53,6 +53,13 @@ Popup {
             ["Shift+Enter", qsTr("New line")],
             ["Shift+Tab", qsTr("Change mode: Auto, Accept edits, Plan")],
             ["Ctrl+Enter", qsTr("Commit, in the commit box")]
+        ] },
+        { title: qsTr("Graph"), keys: [
+            ["G", qsTr("Big view: the graph fills the window")],
+            ["Esc", qsTr("Back from big view, or close the details")],
+            [qsTr("Scroll"), qsTr("Zoom in or out where the pointer is")],
+            [qsTr("Drag"), qsTr("Move around, or move a dot")],
+            [qsTr("Click"), qsTr("Show details for a dot")]
         ] },
         { title: qsTr("Changes"), keys: [
             ["J  K", qsTr("Next or previous line")],
@@ -83,7 +90,7 @@ Popup {
                 color: Style.text
                 font.family: Style.uiFont
                 font.pixelSize: Style.title
-                font.weight: Font.DemiBold
+                font.weight: Font.Medium
                 font.letterSpacing: Style.letterSpacing
             }
 
@@ -99,7 +106,7 @@ Popup {
                         color: Style.dim
                         font.family: Style.uiFont
                         font.pixelSize: Style.small
-                        font.weight: Font.DemiBold
+                        font.weight: Font.Medium
                         font.letterSpacing: Style.letterSpacing
                     }
                     Repeater {
@@ -118,7 +125,7 @@ Popup {
                                     height: keyLabel.implicitHeight + 4
                                     radius: Math.min(4, theme.radius)
                                     color: Style.raised
-                                    border.color: Style.line
+                                    border.color: Style.hairline
                                     Text {
                                         id: keyLabel
                                         anchors.centerIn: parent

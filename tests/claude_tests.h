@@ -88,6 +88,92 @@ private slots:
         QCOMPARE(t.get(0).value("text").toString(), QString("fresh"));
     }
 
+    void workLogReasonsAndFiles() {
+        QTemporaryDir dir;
+        const QString file = dir.path() + "/work.jsonl";
+        QByteArray log;
+        log += userLine("start") + "\n";
+        log += workLine(R"("type":"assistant","uuid":"a1","message":{"content":[{"type":"text","text":"  First I fix a.  "}]})");
+        log += workTool("t1", "Edit", R"({"file_path":"/work/demo/src/a.txt","old_string":"x","new_string":"y"})");
+        log += workResult("t1", false);
+        log += workTool("t2", "Write", R"({"file_path":"/work/demo/new.txt","content":"hi"})");
+        log += workResult("t2", false);
+        log += workLine(R"("type":"assistant","uuid":"a2","message":{"content":[{"type":"text","text":"Now a again."}]})");
+        log += workTool("t3", "Edit", R"({"file_path":"/work/demo/src/a.txt","old_string":"y","new_string":"z"})");
+        log += workResult("t3", true);
+        log += workTool("t4", "Write", R"({"file_path":"/elsewhere/c.txt","content":"c"})");
+        log += workTool("t5", "Read", R"({"file_path":"/work/demo/r.txt"})");
+        log += workTool("t6", "TodoWrite", R"({"todos":[{"content":"Do A","activeForm":"Doing A","status":"in_progress"},{"content":"Do B","activeForm":"Doing B","status":"pending"}]})");
+        writeFile(file, log);
+
+        Transcript t;
+        t.load(file);
+        // Rows: 0 user, 1 text, 2 Edit, 3 Write, 4 text, 5 Edit, 6 Write, 7 Read, 8 TodoWrite.
+        QCOMPARE(t.rowCount(), 9);
+        QCOMPARE(t.get(2).value("reason").toString(), QString("First I fix a."));
+        QCOMPARE(t.get(3).value("reason").toString(), QString("First I fix a."));
+        QCOMPARE(t.get(5).value("reason").toString(), QString("Now a again."));
+        QCOMPARE(t.get(7).value("reason").toString(), QString("Now a again."));
+
+        const QVariantList sum = t.fileSummary();
+        QCOMPARE(sum.size(), 3);
+        // Newest touched first: c.txt (still in flight), a.txt, then new.txt.
+        const QVariantMap c = sum[0].toMap();
+        QCOMPARE(c.value("path").toString(), QString("/elsewhere/c.txt"));
+        QVERIFY(c.value("active").toBool());
+        QCOMPARE(c.value("dir").toString(), QString("/elsewhere"));
+        QCOMPARE(t.activeFile(), QString("/elsewhere/c.txt"));
+        const QVariantMap a = sum[1].toMap();
+        QCOMPARE(a.value("name").toString(), QString("a.txt"));
+        QCOMPARE(a.value("dir").toString(), QString("src"));
+        QCOMPARE(a.value("edits").toInt(), 2);
+        QCOMPARE(a.value("failed").toInt(), 1);
+        QVERIFY(!a.value("created").toBool());
+        QVERIFY(!a.value("active").toBool());
+        QCOMPARE(a.value("lastReason").toString(), QString("Now a again."));
+        const QVariantMap n = sum[2].toMap();
+        QVERIFY(n.value("created").toBool());
+        QCOMPARE(n.value("dir").toString(), QString());
+
+        const QVariantList edits = t.fileEdits("/work/demo/src/a.txt");
+        QCOMPARE(edits.size(), 2);
+        QCOMPARE(edits[0].toMap().value("newText").toString(), QString("y"));
+        QCOMPARE(edits[1].toMap().value("newText").toString(), QString("z"));
+        QVERIFY(edits[1].toMap().value("isError").toBool());
+        QVERIFY(edits[0].toMap().value("row").toInt() < edits[1].toMap().value("row").toInt());
+
+        QCOMPARE(t.todos().size(), 2);
+        QCOMPARE(t.todos()[0].toMap().value("status").toString(), QString("in_progress"));
+        QCOMPARE(t.todos()[1].toMap().value("activeForm").toString(), QString("Doing B"));
+
+        // A new user prompt resets the reason.
+        t.consumeLine(userLine("next"));
+        t.consumeLine(workTool("t9", "Bash", R"({"command":"ls"})").trimmed());
+        QCOMPARE(t.get(t.rowCount() - 1).value("reason").toString(), QString());
+    }
+
+    void workChangedIsEmitted() {
+        QTemporaryDir dir;
+        const QString file = dir.path() + "/w.jsonl";
+        writeFile(file, userLine("hi") + "\n");
+        Transcript t;
+        QSignalSpy work(&t, &Transcript::workChanged);
+        t.load(file);
+        QCOMPARE(work.count(), 1); // once after load
+
+        t.consumeLine(workTool("e1", "Edit", R"({"file_path":"/work/demo/a","old_string":"a","new_string":"b"})").trimmed());
+        QCOMPARE(work.count(), 2);
+        QCOMPARE(t.activeFile(), QString("/work/demo/a"));
+        t.consumeLine(workResult("e1", false).trimmed());
+        QCOMPARE(work.count(), 3);
+        QCOMPARE(t.activeFile(), QString());
+        t.consumeLine(workTool("g1", "TodoWrite", R"({"todos":[]})").trimmed());
+        QCOMPARE(work.count(), 4);
+        // Unrelated tools do not disturb the work log.
+        t.consumeLine(workTool("h1", "Bash", R"({"command":"ls"})").trimmed());
+        QCOMPARE(work.count(), 4);
+    }
+
     void sessionsListsProjects() {
         QTemporaryDir dir;
         QDir(dir.path()).mkpath("-work-demo");
@@ -142,7 +228,7 @@ private slots:
         Chat chat(nullptr, "/bin/true");
         QCOMPARE(chat.arguments("", "hi"),
                  (QStringList{"-p", "hi", "--output-format", "stream-json", "--verbose",
-                              "--permission-mode", "acceptEdits"}));
+                              "--permission-mode", "auto"}));
         chat.setPermissionMode("plan");
         chat.setModel("opus");
         QCOMPARE(chat.arguments("sid", "hi"),
@@ -226,6 +312,9 @@ private slots:
         QVERIFY(!none.error().isEmpty());
     }
 
+// moc stumbles over the quote-heavy raw strings below and then misses the
+// whole class, and it has no use for plain helpers, so it skips them.
+#ifndef Q_MOC_RUN
 private:
     static void writeFile(const QString &path, const QByteArray &contents) {
         QFile file(path);
@@ -245,6 +334,18 @@ private:
         return "{\"type\":\"user\",\"uuid\":\"u-" + text.toUtf8() +
                "\",\"timestamp\":\"2026-01-02T03:04:05.000Z\",\"cwd\":\"/work/demo\","
                "\"message\":{\"role\":\"user\",\"content\":\"" + text.toUtf8() + "\"}}";
+    }
+    // Work-log helpers: one finished log line (with newline) from a body.
+    static QByteArray workLine(const QByteArray &body) {
+        return "{" + body + R"(,"timestamp":"2026-01-02T03:04:05.000Z","cwd":"/work/demo"})" + "\n";
+    }
+    static QByteArray workTool(const QByteArray &id, const QByteArray &name, const QByteArray &input) {
+        return workLine(R"("type":"assistant","uuid":"x)" + id + R"(","message":{"content":[{"type":"tool_use","id":")" + id +
+                        R"(","name":")" + name + R"(","input":)" + input + "}]}");
+    }
+    static QByteArray workResult(const QByteArray &id, bool error) {
+        return workLine(R"("type":"user","uuid":"r)" + id + R"(","message":{"content":[{"type":"tool_result","tool_use_id":")" + id +
+                        "\"" + (error ? R"(,"is_error":true)" : "") + R"(,"content":"ok"}]})");
     }
     static QByteArray sampleLog() {
         const char *common = "\"timestamp\":\"2026-01-02T03:04:05.000Z\",\"cwd\":\"/work/demo\",\"sessionId\":\"abc-123\"";
@@ -267,4 +368,5 @@ private:
         add(R"("type":"ai-title","aiTitle":"Fix the demo")");
         return log;
     }
+#endif
 };

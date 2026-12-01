@@ -2,11 +2,14 @@
 
 #include <QJsonObject>
 
+#include <QDir>
 #include <QFile>
 #include <QFileInfo>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QRegularExpression>
+
+#include <algorithm>
 
 namespace {
 
@@ -40,6 +43,30 @@ bool isFileEditTool(const QString &name) {
     return name == "Edit" || name == "Write" || name == "MultiEdit" || name == "NotebookEdit";
 }
 
+// Claude's reasons are shown as short notes in the UI, so a long paragraph is
+// cut to keep the work log light.
+QString reasonFrom(const QString &text) {
+    return text.trimmed().left(600);
+}
+
+// Where a file lives, for display: relative to the chat's folder when inside
+// it, otherwise absolute with the home folder shortened to "~".
+QString displayDir(const QString &path, const QString &cwd) {
+    const QString dir = QFileInfo(path).absolutePath();
+    if (!cwd.isEmpty()) {
+        if (dir == cwd)
+            return QString();
+        if (dir.startsWith(cwd + '/'))
+            return dir.mid(cwd.size() + 1);
+    }
+    const QString home = QDir::homePath();
+    if (dir == home)
+        return QStringLiteral("~");
+    if (dir.startsWith(home + '/'))
+        return QStringLiteral("~") + dir.mid(home.size());
+    return dir;
+}
+
 } // namespace
 
 Transcript::Transcript(QObject *parent) : QAbstractListModel(parent) {
@@ -58,7 +85,8 @@ QHash<int, QByteArray> Transcript::roleNames() const {
     return {{KindRole, "kind"},       {TextRole, "text"},       {TimeRole, "time"},
             {ToolRole, "tool"},       {SummaryRole, "summary"}, {FilePathRole, "filePath"},
             {OldTextRole, "oldText"}, {NewTextRole, "newText"}, {ResultRole, "result"},
-            {IsErrorRole, "isError"}, {DoneRole, "done"},       {UuidRole, "uuid"}};
+            {IsErrorRole, "isError"}, {DoneRole, "done"},       {UuidRole, "uuid"},
+            {ReasonRole, "reason"}};
 }
 
 QVariant Transcript::data(const QModelIndex &index, int role) const {
@@ -78,6 +106,7 @@ QVariant Transcript::data(const QModelIndex &index, int role) const {
     case IsErrorRole: return r.isError;
     case DoneRole: return r.done;
     case UuidRole: return r.uuid;
+    case ReasonRole: return r.reason;
     }
     return {};
 }
@@ -90,6 +119,82 @@ QVariantMap Transcript::get(int row) const {
     for (auto it = names.cbegin(); it != names.cend(); ++it)
         map.insert(QString::fromUtf8(it.value()), data(index(row), it.key()));
     return map;
+}
+
+QString Transcript::activeFile() const {
+    for (int i = int(m_rows.size()) - 1; i >= 0; --i) {
+        const Row &r = m_rows.at(i);
+        if (isFileEditTool(r.tool) && !r.filePath.isEmpty() && !r.done)
+            return r.filePath;
+    }
+    return QString();
+}
+
+QVariantList Transcript::fileSummary() const {
+    // Rows number a few hundred at most, so this is recomputed on demand
+    // instead of being cached and kept in sync.
+    struct Info {
+        QString path;
+        int edits = 0, failed = 0, lastRow = 0;
+        bool created = false, active = false;
+    };
+    QList<Info> files;
+    QHash<QString, int> byPath;
+    for (int i = 0; i < m_rows.size(); ++i) {
+        const Row &r = m_rows.at(i);
+        if (!isFileEditTool(r.tool) || r.filePath.isEmpty())
+            continue;
+        int at = byPath.value(r.filePath, -1);
+        if (at < 0) {
+            at = int(files.size());
+            byPath.insert(r.filePath, at);
+            Info info;
+            info.path = r.filePath;
+            info.created = r.tool == "Write";
+            files.append(info);
+        }
+        Info &f = files[at];
+        ++f.edits;
+        if (r.isError)
+            ++f.failed;
+        f.lastRow = i;
+        f.active = !r.done; // only the newest call decides
+    }
+    std::sort(files.begin(), files.end(), [](const Info &a, const Info &b) { return a.lastRow > b.lastRow; });
+
+    QVariantList out;
+    for (const Info &f : files) {
+        const Row &last = m_rows.at(f.lastRow);
+        out << QVariantMap{{"path", f.path},
+                           {"name", QFileInfo(f.path).fileName()},
+                           {"dir", displayDir(f.path, m_cwd)},
+                           {"edits", f.edits},
+                           {"created", f.created},
+                           {"failed", f.failed},
+                           {"lastMs", last.time.toMSecsSinceEpoch()},
+                           {"lastReason", last.reason},
+                           {"active", f.active}};
+    }
+    return out;
+}
+
+QVariantList Transcript::fileEdits(const QString &path) const {
+    QVariantList out;
+    for (int i = 0; i < m_rows.size(); ++i) {
+        const Row &r = m_rows.at(i);
+        if (!isFileEditTool(r.tool) || r.filePath != path)
+            continue;
+        out << QVariantMap{{"row", i},
+                           {"timeMs", r.time.toMSecsSinceEpoch()},
+                           {"tool", r.tool},
+                           {"reason", r.reason},
+                           {"oldText", r.oldText},
+                           {"newText", r.newText},
+                           {"done", r.done},
+                           {"isError", r.isError},
+                           {"result", r.result}};
+    }
+    return out;
 }
 
 void Transcript::load(const QString &file) {
@@ -105,6 +210,8 @@ void Transcript::load(const QString &file) {
     m_rows.clear();
     m_toolRows.clear();
     m_touched.clear();
+    m_todos.clear();
+    m_lastReason.clear();
     m_cwd.clear();
     m_title.clear();
     m_partial.clear();
@@ -124,6 +231,7 @@ void Transcript::load(const QString &file) {
         m_poll.start();
     }
     emit loaded();
+    emit workChanged();
     if (m_cwd != oldCwd) emit cwdChanged();
     if (m_title != oldTitle) emit titleChanged();
     if (m_touched != oldTouched) emit touchedFilesChanged();
@@ -237,6 +345,8 @@ void Transcript::consumeLine(const QByteArray &line) {
             row.text = text;
         }
         addRow(row);
+        if (row.kind == "user")
+            m_lastReason.clear(); // a new prompt starts a new turn
     };
 
     if (type == "user") {
@@ -255,8 +365,11 @@ void Transcript::consumeLine(const QByteArray &line) {
                 r.result = resultText(b.value("content")).left(3000);
                 r.isError = b.value("is_error").toBool();
                 r.done = true;
-                if (!bulk)
+                if (!bulk) {
                     emit dataChanged(index(row), index(row));
+                    if (isFileEditTool(r.tool))
+                        emit workChanged();
+                }
             } else if (bt == "text") {
                 userText(b.value("text").toString());
             }
@@ -270,6 +383,7 @@ void Transcript::consumeLine(const QByteArray &line) {
             Row row;
             row.kind = "assistant";
             row.text = content.toString();
+            m_lastReason = reasonFrom(row.text);
             row.time = time;
             row.uuid = uuid;
             addRow(row);
@@ -287,11 +401,14 @@ void Transcript::consumeLine(const QByteArray &line) {
             if (row.text.trimmed().isEmpty())
                 continue;
             row.kind = bt == "text" ? "assistant" : "thinking";
+            if (bt == "text")
+                m_lastReason = reasonFrom(row.text);
         } else if (bt == "tool_use") {
             const QJsonObject in = b.value("input").toObject();
             row.kind = "tool";
             row.tool = b.value("name").toString();
             row.toolUseId = b.value("id").toString();
+            row.reason = m_lastReason;
             const QString path = in.value("file_path").toString();
             const QString nbPath = in.value("notebook_path").toString();
             if (row.tool == "Bash") {
@@ -332,11 +449,26 @@ void Transcript::consumeLine(const QByteArray &line) {
             }
             if (isFileEditTool(row.tool))
                 addTouched(row.filePath);
+            if (row.tool == "TodoWrite") {
+                // TaskCreate/TaskUpdate (newer Claude Code) are not mapped: their
+                // ids only appear in free-text results, which is too fragile.
+                m_todos.clear();
+                for (const QJsonValue &t : in.value("todos").toArray()) {
+                    const QJsonObject o = t.toObject();
+                    m_todos << QVariantMap{{"content", o.value("content").toString()},
+                                           {"activeForm", o.value("activeForm").toString()},
+                                           {"status", o.value("status").toString()}};
+                }
+                if (!bulk)
+                    emit workChanged();
+            }
             if (!row.toolUseId.isEmpty())
                 m_toolRows.insert(row.toolUseId, int(m_rows.size()));
         } else {
             continue;
         }
         addRow(row);
+        if (!bulk && isFileEditTool(row.tool))
+            emit workChanged();
     }
 }

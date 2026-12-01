@@ -13,7 +13,9 @@ class Chat : public QObject {
     // Short live status: "Thinking…", "Editing main.cpp", "Running git status".
     Q_PROPERTY(QString status READ status NOTIFY statusChanged)
     Q_PROPERTY(QString error READ error NOTIFY errorChanged)
-    // "acceptEdits" (default) or "plan". Passed as --permission-mode.
+    // Passed as --permission-mode, like the CLI's Shift+Tab modes:
+    // "auto" (default: Claude decides what is safe to run), "acceptEdits",
+    // "plan" (read and plan only) or "bypassPermissions" (run anything).
     Q_PROPERTY(QString permissionMode READ permissionMode WRITE setPermissionMode NOTIFY settingsChanged)
     // "" (Claude's default), "sonnet", "opus" or "haiku". Passed as --model.
     Q_PROPERTY(QString model READ model WRITE setModel NOTIFY settingsChanged)
@@ -63,7 +65,7 @@ private:
     void setError(const QString &error);
 
     QString m_claude, m_status, m_error;
-    QString m_permissionMode = QStringLiteral("acceptEdits");
+    QString m_permissionMode = QStringLiteral("auto");
     QString m_model;
     QProcess m_process;
     QByteArray m_buffer;

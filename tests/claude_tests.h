@@ -312,6 +312,46 @@ private slots:
         QVERIFY(!none.error().isEmpty());
     }
 
+    void chatQueuesMessagesWhileBusy() {
+        QTemporaryDir dir;
+        const QString script = dir.path() + "/claude";
+        // Appends each prompt to a log, so the order of sends is visible.
+        writeFile(script,
+                  "#!/bin/sh\n"
+                  "sleep 0.2\n"
+                  "echo \"$2\" >> \"" + dir.path().toUtf8() + "/sent.txt\"\n"
+                  "echo '{\"type\":\"system\",\"subtype\":\"init\",\"session_id\":\"new-1\"}'\n"
+                  "echo \"$@\" | grep -q -- '--resume new-1' && echo resumed >> \"" + dir.path().toUtf8() + "/sent.txt\"\n"
+                  "echo '{\"type\":\"result\",\"is_error\":false}'\n");
+        QFile(script).setPermissions(QFile::permissions(script) | QFileDevice::ExeOwner);
+
+        Chat chat(nullptr, script);
+        QSignalSpy finished(&chat, &Chat::finished);
+        chat.send("", dir.path(), "first");
+        chat.send("", dir.path(), "second");
+        chat.send("", dir.path(), "   ");
+        QCOMPARE(chat.queued(), QStringList{"second"});
+        QTRY_COMPARE(finished.count(), 2);
+        QVERIFY(chat.queued().isEmpty());
+        // The queued message joins the chat the first one created.
+        QCOMPARE(readFile(dir.path() + "/sent.txt"), QByteArray("first\nsecond\nresumed\n"));
+
+        // A stop keeps the queue for the user to decide.
+        chat.send("s", dir.path(), "third");
+        chat.send("s", dir.path(), "fourth");
+        chat.stop();
+        QTRY_COMPARE(finished.count(), 3);
+        QCOMPARE(chat.queued(), QStringList{"fourth"});
+        chat.removeQueued(0);
+        QVERIFY(chat.queued().isEmpty());
+
+        // A message that cannot start comes back for the box.
+        QSignalSpy failed(&chat, &Chat::sendFailed);
+        chat.send("s", dir.path() + "/missing", "lost?");
+        QCOMPARE(failed.count(), 1);
+        QCOMPARE(failed.first().first().toString(), QString("lost?"));
+    }
+
 // moc stumbles over the quote-heavy raw strings below and then misses the
 // whole class, and it has no use for plain helpers, so it skips them.
 #ifndef Q_MOC_RUN

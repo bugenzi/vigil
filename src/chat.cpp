@@ -39,6 +39,11 @@ Chat::Chat(QObject *parent, const QString &claude)
         setStatus({});
         emit runningChanged();
         emit finished(ok);
+        // Like the CLI, messages typed while Claude worked go out in order
+        // once it is done. After a stop or an error they wait, so the user
+        // decides whether they still make sense.
+        if (ok && !m_queue.isEmpty())
+            startNext();
     });
 }
 
@@ -107,21 +112,65 @@ QStringList Chat::arguments(const QString &sessionId, const QString &text) const
 }
 
 void Chat::send(const QString &sessionId, const QString &cwd, const QString &text) {
-    if (running()) {
-        setError(tr("Claude is still replying. Wait or stop it first."));
+    if (text.trimmed().isEmpty())
         return;
-    }
+    m_queue.append({sessionId, cwd, text});
+    emit queueChanged();
+    if (!running())
+        startNext();
+}
+
+QStringList Chat::queued() const {
+    QStringList texts;
+    for (const Pending &p : m_queue)
+        texts << p.text;
+    return texts;
+}
+
+void Chat::removeQueued(int index) {
+    if (index < 0 || index >= m_queue.size())
+        return;
+    m_queue.removeAt(index);
+    emit queueChanged();
+}
+
+void Chat::clearQueue() {
+    if (m_queue.isEmpty())
+        return;
+    m_queue.clear();
+    emit queueChanged();
+}
+
+void Chat::sendQueued() {
+    if (!running() && !m_queue.isEmpty())
+        startNext();
+}
+
+void Chat::startNext() {
+    Pending next = m_queue.takeFirst();
+    emit queueChanged();
+    // A message queued while a brand-new chat was starting belongs to that
+    // chat, whose id only became known from the stream.
+    if (next.sessionId.isEmpty())
+        next.sessionId = m_startedSession;
+    start(next.sessionId, next.cwd, next.text);
+}
+
+void Chat::start(const QString &sessionId, const QString &cwd, const QString &text) {
     setError({});
     if (m_claude.isEmpty()) {
         setError(tr("Claude Code was not found. Install it, then restart War Room."));
+        emit sendFailed(text);
         return;
     }
     if (cwd.isEmpty() || !QFileInfo(cwd).isDir()) {
         setError(tr("This chat's folder no longer exists."));
+        emit sendFailed(text);
         return;
     }
     m_buffer.clear();
     m_stopping = false;
+    m_startedSession = sessionId;
     m_process.setWorkingDirectory(cwd);
     m_process.start(m_claude, arguments(sessionId, text));
     // Claude waits on stdin when it is a pipe, so close it right away.
@@ -148,8 +197,10 @@ void Chat::consumeEvent(const QByteArray &line) {
     const QString type = obj.value("type").toString();
 
     if (type == "system") {
-        if (obj.value("subtype").toString() == "init" && !obj.value("session_id").toString().isEmpty())
-            emit sessionStarted(obj.value("session_id").toString());
+        if (obj.value("subtype").toString() == "init" && !obj.value("session_id").toString().isEmpty()) {
+            m_startedSession = obj.value("session_id").toString();
+            emit sessionStarted(m_startedSession);
+        }
     } else if (type == "assistant") {
         const QJsonArray blocks = obj.value("message").toObject().value("content").toArray();
         for (const QJsonValue &v : blocks) {

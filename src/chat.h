@@ -21,6 +21,8 @@ class Chat : public QObject {
     Q_PROPERTY(QString model READ model WRITE setModel NOTIFY settingsChanged)
     // Absolute path of the claude executable, or "" when not found.
     Q_PROPERTY(QString claudePath READ claudePath CONSTANT)
+    // Messages sent while Claude was busy, oldest first, waiting their turn.
+    Q_PROPERTY(QStringList queued READ queued NOTIFY queueChanged)
 
 public:
     // `claude` overrides the executable (tests pass a fake script).
@@ -43,9 +45,17 @@ public:
     // Builds the argument list; public for tests.
     QStringList arguments(const QString &sessionId, const QString &text) const;
 
-    // `sessionId` empty starts a new chat. Ignored (with error) if running.
+    QStringList queued() const;
+
+    // `sessionId` empty starts a new chat. While Claude is busy the message
+    // is queued and sent when the current reply finishes successfully.
     Q_INVOKABLE void send(const QString &sessionId, const QString &cwd, const QString &text);
+    // Stops the current reply. Queued messages stay queued.
     Q_INVOKABLE void stop();
+    Q_INVOKABLE void removeQueued(int index);
+    Q_INVOKABLE void clearQueue();
+    // Sends the next queued message now, after a stop or an error.
+    Q_INVOKABLE void sendQueued();
 
     // Handles one stream-json line; public for tests.
     void consumeEvent(const QByteArray &line);
@@ -59,10 +69,19 @@ signals:
     // can select a brand-new chat.
     void sessionStarted(const QString &sessionId);
     void finished(bool ok);
+    void queueChanged();
+    // A message could not even start (Claude missing, folder gone), so the
+    // UI can put its text back in the box rather than lose it.
+    void sendFailed(const QString &text);
 
 private:
+    struct Pending {
+        QString sessionId, cwd, text;
+    };
     void setStatus(const QString &status);
     void setError(const QString &error);
+    void startNext();
+    void start(const QString &sessionId, const QString &cwd, const QString &text);
 
     QString m_claude, m_status, m_error;
     QString m_permissionMode = QStringLiteral("auto");
@@ -71,4 +90,8 @@ private:
     QByteArray m_buffer;
     // Set by stop(), so a user-requested stop finishes quietly, not as an error.
     bool m_stopping = false;
+    QList<Pending> m_queue;
+    // The chat the running reply belongs to, learned from the init event
+    // when it was a new chat.
+    QString m_startedSession;
 };

@@ -4,8 +4,8 @@ import QtQuick.Controls.Material
 import QtQuick.Layouts
 
 // War Room: Claude Code chats on the left, the open chat in the middle, and
-// the git changes it made on the right. This file holds the layout, the
-// window-wide state, and every keyboard shortcut.
+// what it changed on the right (work log and git). This file holds the
+// layout, the window-wide state, and every keyboard shortcut.
 ApplicationWindow {
     id: win
     width: 1280
@@ -44,13 +44,10 @@ ApplicationWindow {
     // don't steal their keys.
     readonly property bool typing: activeFocusItem !== null && activeFocusItem.cursorPosition !== undefined
                                    && activeFocusItem.readOnly !== true
-    readonly property bool overlayOpen: help.opened || settingsPopup.opened
+    readonly property bool overlayOpen: help.opened || settingsPopup.opened || chatPane.dialogOpen
 
-    Binding {
-        target: repo
-        property: "path"
-        value: win.folder
-    }
+    // repo.path follows win.folder through RightPane, which falls back to
+    // the repository of the files Claude edited when the folder has none.
 
     Connections {
         target: transcript
@@ -132,10 +129,17 @@ ApplicationWindow {
         chatPane.focusComposer();
     }
 
-    // Shows one file's changes, switching to the Changes view when narrow.
+    // Shows one file's story in the work log, switching to the right pane
+    // when narrow.
     function showFile(absPath) {
-        changesPane.selectFile(absPath);
+        rightPane.showWork(absPath);
         view = "changes";
+    }
+
+    // Scrolls the chat to one row (from "Show in chat" in the work log).
+    function showChatRow(row) {
+        view = "chat";
+        chatPane.showRow(row);
     }
 
     function focusChat() {
@@ -144,7 +148,7 @@ ApplicationWindow {
     }
     function focusChanges() {
         view = "changes";
-        changesPane.focusList();
+        rightPane.focusList();
     }
     function cyclePane() {
         if (sidebar.activeFocusInside)
@@ -245,8 +249,8 @@ ApplicationWindow {
             if (win.typing) {
                 if (chatPane.activeFocusInside)
                     chatPane.focusList();
-                else if (changesPane.activeFocusInside)
-                    changesPane.focusList();
+                else if (rightPane.activeFocusInside)
+                    rightPane.focusList();
                 else
                     sidebar.focusList();
             }
@@ -267,7 +271,7 @@ ApplicationWindow {
             SessionSidebar {
                 id: sidebar
                 Layout.fillHeight: true
-                Layout.preferredWidth: win.sidebarOpen ? Math.round(Math.min(320, Math.max(240, win.width * 0.2))) : 0
+                Layout.preferredWidth: win.sidebarOpen ? Style.sidebarWidth : 0
                 visible: win.sidebarOpen
                 onOpenRequested: (file, cwd) => win.openChat(file, cwd)
                 onHelpRequested: help.open()
@@ -312,8 +316,8 @@ ApplicationWindow {
                             current: win.view
                             options: [
                                 { key: "chat", label: qsTr("Chat") },
-                                { key: "changes", label: repo.files.length > 0
-                                      ? qsTr("Changes (%1)").arg(repo.files.length) : qsTr("Changes") }
+                                { key: "changes", label: transcript.fileSummary.length > 0
+                                      ? qsTr("Work (%1)").arg(transcript.fileSummary.length) : qsTr("Work") }
                             ]
                             onPicked: key => key === "chat" ? win.focusChat() : win.focusChanges()
                         }
@@ -355,8 +359,8 @@ ApplicationWindow {
                         SplitView.minimumWidth: 360
                     }
 
-                    ChangesPane {
-                        id: changesPane
+                    RightPane {
+                        id: rightPane
                         visible: !win.narrow || win.view === "changes"
                         SplitView.preferredWidth: win.narrow ? split.width : Math.round(split.width * 0.5)
                         SplitView.minimumWidth: 360

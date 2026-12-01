@@ -11,7 +11,7 @@ Rectangle {
     readonly property bool shown: message !== "" && message !== dismissed
 
     visible: shown
-    implicitHeight: shown ? row.implicitHeight + 16 : 0
+    implicitHeight: shown ? row.implicitHeight + 10 : 0
     color: Style.errorBg
 
     Rectangle {
@@ -25,8 +25,8 @@ Rectangle {
         anchors.fill: parent
         anchors.leftMargin: Style.pad
         anchors.rightMargin: 8
-        anchors.topMargin: 8
-        anchors.bottomMargin: 8
+        anchors.topMargin: 5
+        anchors.bottomMargin: 5
         spacing: Style.gap
 
         BodyText {

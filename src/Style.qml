@@ -2,6 +2,7 @@ pragma Singleton
 
 import QtCore
 import QtQuick
+import QtQuick.Controls
 
 // Shared look for War Room: one place for colours, fonts, and sizes, tuned
 // for calm, easy reading (the app is built for a dyslexic reader first).
@@ -11,11 +12,24 @@ QtObject {
     // Remembered between runs.
     property Settings settings: Settings {
         category: "look"
-        property int fontSize: 16
+        property int fontSize: 14
         property bool codeFontEverywhere: false
         property bool wrapDiff: true
         property bool sidebarOpen: true
         property real chatSplit: 0.55
+        // Bumped when the defaults change, so old saved values move once.
+        property int version: 0
+
+        // 16 px was the old default and felt big on small laptops: move
+        // people still on it to the new 14 px once, but keep any size they
+        // picked on purpose.
+        Component.onCompleted: {
+            if (version < 2) {
+                if (fontSize === 16)
+                    fontSize = 14;
+                version = 2;
+            }
+        }
     }
 
     // The first reading-friendly family that is installed wins.
@@ -31,19 +45,157 @@ QtObject {
     readonly property string codeFont: "JetBrainsMono Nerd Font"
     readonly property string uiFont: settings.codeFontEverywhere ? codeFont : readingFont
 
-    // Sizes follow the user's chosen base size (13–24 px).
+    // Sizes follow the user's chosen base size (13–24 px). Tuned to stay
+    // readable but compact on a 14-inch laptop at 1.5× scale.
     readonly property int base: settings.fontSize
-    readonly property int small: Math.max(12, Math.round(base * 0.875))
-    readonly property int title: Math.round(base * 1.2)
+    readonly property int small: Math.max(12, Math.round(base * 0.86))
+    readonly property int title: Math.round(base * 1.15)
     readonly property int code: Math.max(12, base - 1)
-    readonly property real lineHeight: 1.45
+    readonly property real lineHeight: 1.4
     readonly property real letterSpacing: 0.3
-    readonly property int rowHeight: Math.max(36, Math.round(base * 2.5))
-    readonly property int gap: Math.round(base * 0.75)
-    readonly property int pad: base
+    readonly property int rowHeight: Math.max(32, Math.round(base * 2.4))
+    readonly property int buttonHeight: Math.max(28, Math.round(base * 2))
+    readonly property int gap: Math.max(6, Math.round(base * 0.5))
+    readonly property int pad: Math.max(10, Math.round(base * 0.85))
+    readonly property int sidebarWidth: Math.round(base * 15)
+
+    // Scrolling. One wheel notch moves about three lines; a touchpad moves
+    // the content exactly as far as the fingers did.
+    readonly property int wheelStep: Math.round(base * lineHeight * 3)
+    readonly property real flickDeceleration: 4000
+    readonly property real maxFlickVelocity: 5000
+    readonly property int scrollBarWidth: 8
+
+    // The furthest a Flickable may scroll each way, margins included.
+    function minY(f) { return f.originY - f.topMargin }
+    function maxY(f) { return Math.max(minY(f), f.originY + f.contentHeight + f.bottomMargin - f.height) }
+    function minX(f) { return f.originX - f.leftMargin }
+    function maxX(f) { return Math.max(minX(f), f.originX + f.contentWidth + f.rightMargin - f.width) }
+
+    // Scrolls `f` to `y`, gliding with `anim` (a NumberAnimation on
+    // contentY) or jumping straight there.
+    function scrollTo(f, anim, y, glide) {
+        y = Math.max(minY(f), Math.min(maxY(f), y));
+        if (!glide || !anim) {
+            if (anim)
+                anim.stop();
+            f.contentY = y;
+            return y;
+        }
+        anim.to = y;
+        anim.restart();
+        return y;
+    }
+    // Adds to where a glide is already heading, so fast wheel turns add up
+    // instead of restarting from wherever the glide happened to be.
+    function scrollBy(f, anim, dy, glide) {
+        const from = anim && anim.running ? anim.to : f.contentY;
+        return scrollTo(f, anim, from + dy, glide);
+    }
+
+    // The deepest Flickable under (x, y) in `f` that can still scroll by
+    // `dy`, such as a long tool output box; null when there is none.
+    function innerScroller(f, x, y, dy) {
+        let item = f.contentItem;
+        let p = f.mapToItem(item, x, y);
+        let found = null;
+        for (let depth = 0; depth < 40; ++depth) {
+            const child = item.childAt(p.x, p.y);
+            if (!child)
+                break;
+            p = item.mapToItem(child, p.x, p.y);
+            item = child;
+            if (item.flickableDirection !== undefined && item.interactive && item.contentHeight > item.height + 1) {
+                const room = dy > 0 ? maxY(item) - item.contentY : item.contentY - minY(item);
+                if (room > 0.5)
+                    found = item;
+            }
+        }
+        return found;
+    }
+
+    // One wheel or touchpad event for `f`, handled the same way in every
+    // list. Returns how far it moved vertically.
+    function wheel(f, anim, event) {
+        const pixel = event.pixelDelta;
+        const touchpad = pixel.x !== 0 || pixel.y !== 0;
+        let dx = touchpad ? -pixel.x : -event.angleDelta.x / 120 * wheelStep;
+        let dy = touchpad ? -pixel.y : -event.angleDelta.y / 120 * wheelStep;
+        if ((event.modifiers & Qt.ShiftModifier) && dx === 0) {
+            dx = dy;
+            dy = 0;
+        }
+        if (dy !== 0) {
+            const inner = innerScroller(f, event.x, event.y, dy);
+            if (inner) {
+                inner.contentY = Math.max(minY(inner), Math.min(maxY(inner), inner.contentY + dy));
+                return 0;
+            }
+        }
+        if (dx !== 0 && f.contentWidth > f.width)
+            f.contentX = Math.max(minX(f), Math.min(maxX(f), f.contentX + dx));
+        if (dy === 0)
+            return 0;
+        scrollBy(f, anim, dy, !touchpad);
+        return dy;
+    }
 
     function grow() { settings.fontSize = Math.min(24, settings.fontSize + 1) }
     function shrink() { settings.fontSize = Math.max(13, settings.fontSize - 1) }
+
+    // A scroll bar that is always there when the content is longer than the
+    // view, wide enough to grab, and calm: brighter while hovered or held.
+    // Use as `ScrollBar.vertical: Style.CalmScrollBar {}`.
+    component CalmScrollBar: ScrollBar {
+        id: bar
+        policy: ScrollBar.AsNeeded
+        minimumSize: 0.06
+        padding: 2
+        hoverEnabled: true
+        contentItem: Rectangle {
+            implicitWidth: 8
+            implicitHeight: 8
+            radius: 4
+            visible: bar.size < 1.0
+            color: bar.pressed ? "#c9d0d5" : bar.hovered ? "#a9b1b8" : "#6b767e"
+            opacity: bar.pressed || bar.hovered || bar.active ? 0.95 : 0.6
+            Behavior on opacity { NumberAnimation { duration: 150 } }
+        }
+        background: Rectangle {
+            implicitWidth: 12
+            implicitHeight: 12
+            visible: bar.size < 1.0
+            color: bar.hovered || bar.pressed ? "#1c2125" : "transparent"
+        }
+    }
+
+    // Takes over the mouse wheel and touchpad for one list, so every list
+    // scrolls the same way and inner boxes don't trap the wheel. Declare it
+    // inside the list: `Style.WheelArea { flick: list }`. `glide` is the
+    // animation keys can reuse with Style.scrollTo().
+    component WheelArea: MouseArea {
+        id: area
+        property Flickable flick: null
+        // Vertical distance of the last wheel step (negative is up).
+        signal scrolled(real dy)
+        readonly property NumberAnimation glide: NumberAnimation {
+            target: area.flick
+            property: "contentY"
+            duration: 180
+            easing.type: Easing.OutCubic
+            onFinished: if (area.flick) area.flick.returnToBounds()
+        }
+        z: 100
+        acceptedButtons: Qt.NoButton
+        hoverEnabled: false
+        Component.onCompleted: if (flick) parent = flick
+        anchors.fill: parent
+        onWheel: event => {
+            if (!flick)
+                return;
+            area.scrolled(Style.wheel(flick, glide, event));
+        }
+    }
 
     // Colours. Dark and calm; the accent comes from the Omarchy theme.
     readonly property color window: "#101315"

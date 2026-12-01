@@ -128,13 +128,21 @@ Rectangle {
                 anchors.rightMargin: 10
                 spacing: Style.gap
 
+                // Which repository this is, as one line; a long path loses
+                // its start, never its project name.
                 Text {
-                    text: qsTr("Changes")
+                    Layout.fillWidth: true
+                    text: repo.root !== "" ? qsTr("Repo: %1").arg(Style.shortPath(repo.root)) : qsTr("No git repository")
+                    elide: Text.ElideLeft
+                    maximumLineCount: 1
                     color: Style.text
                     font.family: Style.uiFont
-                    font.pixelSize: Style.title
+                    font.pixelSize: Style.base
                     font.weight: Font.DemiBold
                     font.letterSpacing: Style.letterSpacing
+                    ToolTip.visible: repoHover.hovered && truncated
+                    ToolTip.text: Style.shortPath(repo.root)
+                    HoverHandler { id: repoHover }
                 }
                 TagLabel {
                     visible: repo.root !== "" && repo.branch !== ""
@@ -156,7 +164,6 @@ Rectangle {
                     ToolTip.text: qsTr("%1 lines added, %2 lines removed").arg(repo.totalAdditions).arg(repo.totalDeletions)
                     HoverHandler { id: countHover }
                 }
-                Item { Layout.fillWidth: true }
                 QuietButton {
                     compact: true
                     visible: pane.unstagedCount > 0
@@ -193,13 +200,13 @@ Rectangle {
                     horizontalAlignment: Text.AlignHCenter
                     color: Style.dim
                     text: !win.folder ? qsTr("Pick a chat to see the changes in its folder.")
-                        : repo.root === "" ? qsTr("This folder is not a git project, so there are no changes to show.")
+                        : repo.root === "" ? qsTr("This chat's files aren't in a git repository. The Work log shows what changed.")
                         : qsTr("No changes. Everything is committed.")
                 }
                 BodyText {
                     width: parent.width
                     horizontalAlignment: Text.AlignHCenter
-                    visible: repo.error !== "" && win.folder !== ""
+                    visible: repo.error !== "" && win.folder !== "" && repo.root !== ""
                     color: Style.faint
                     font.pixelSize: Style.small
                     text: repo.error + "  " + qsTr("Press Ctrl+R to try again.")

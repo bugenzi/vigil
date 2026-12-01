@@ -1,3 +1,4 @@
+import QtCore
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Controls.Material
@@ -6,10 +7,14 @@ import QtQuick.Layouts
 // The open chat, live, with a box to write the next message.
 Rectangle {
     id: pane
+    objectName: "chatPane"
     color: Style.window
 
     readonly property bool activeFocusInside: list.activeFocus || composer.activeFocus
     readonly property bool hasChat: transcript.file !== ""
+    // True while the Bypass question or the mode menu is open, so the
+    // window can treat them like its other overlays.
+    readonly property bool dialogOpen: bypassDialog.visible || modeMenu.visible
     // Text column width: about 72 characters, so lines stay easy to follow.
     readonly property int columnWidth: Math.min(width - 2 * Style.pad, Math.round(metrics.averageCharacterWidth * 72) + 2 * Style.pad)
 
@@ -17,10 +22,10 @@ Rectangle {
     // failed send never loses what was typed.
     property var drafts: ({})
     property string draftKey: transcript.sessionId
-    property string lastSent: ""
 
     function focusList() { list.forceActiveFocus() }
     function focusComposer() { composer.forceActiveFocus() }
+    function showRow(row) { wheelArea.glide.stop(); stick = false; list.positionViewAtIndex(row, ListView.Center) }
 
     property string previousKey: ""
     onDraftKeyChanged: {
@@ -30,36 +35,97 @@ Rectangle {
         previousKey = draftKey;
     }
 
+    // Enter always sends and clears the box. While Claude is busy the
+    // message waits its turn in the queue shown above the box.
     function send() {
         const text = composer.text.trim();
-        if (!text || chat.running)
+        if (!text)
             return;
         if (!win.folder) {
             win.toast(qsTr("Pick a chat first, so I know which folder to work in."));
             return;
         }
-        lastSent = composer.text;
         composer.text = "";
         stick = true;
         chat.send(transcript.sessionId, win.folder, text);
+        Qt.callLater(list.positionViewAtEnd);
+    }
+
+    // ---- Modes, like the CLI's Shift+Tab. Each has a mark and a word, so
+    // the mode never rests on colour alone.
+    readonly property var modes: [
+        { value: "auto", mark: "", text: qsTr("Auto"), tip: qsTr("Claude decides what is safe to run.") },
+        { value: "acceptEdits", mark: "⏵⏵\uFE0E", text: qsTr("Accept edits"), tip: qsTr("Claude edits files without asking.") },
+        { value: "plan", mark: "⏸\uFE0E", text: qsTr("Plan"), tip: qsTr("Claude reads and makes a plan, but changes nothing.") },
+        { value: "bypassPermissions", mark: "⚠\uFE0E", text: qsTr("Bypass"), tip: qsTr("Claude runs any command without asking.") }
+    ]
+    function modeInfo(value) {
+        for (const m of modes)
+            if (m.value === value)
+                return m;
+        return modes[0];
+    }
+    function modeLabel(value) {
+        const m = modeInfo(value);
+        return m.mark ? m.mark + " " + m.text : m.text;
+    }
+    function setMode(value) {
+        if (value === "bypassPermissions" && chat.permissionMode !== value) {
+            bypassDialog.open();
+            return;
+        }
+        chat.permissionMode = value;
+    }
+    function askBypass() { setMode("bypassPermissions") }
+    // Auto → Accept edits → Plan → Auto. Bypass is never one key away: it
+    // is only in the menu, and asks first. From Bypass the next is Auto.
+    function cycleMode() {
+        const order = ["auto", "acceptEdits", "plan"];
+        chat.permissionMode = order[(order.indexOf(chat.permissionMode) + 1) % order.length];
+    }
+
+    Shortcut {
+        sequences: ["Shift+Tab", "Shift+Backtab"]
+        context: Qt.ApplicationShortcut
+        enabled: !win.overlayOpen && !bypassDialog.visible && !modeMenu.visible && (!win.typing || composer.activeFocus)
+        onActivated: pane.cycleMode()
+    }
+
+    // The mode and model are remembered between runs.
+    property bool settingsRestored: false
+    Settings {
+        id: chatSettings
+        category: "chat"
+        property string permissionMode: "auto"
+        property string model: ""
+        Component.onCompleted: {
+            const mode = permissionMode;
+            const m = model;
+            // Bypass is never switched on by itself at start: each run
+            // begins in a mode that asks before risky commands.
+            chat.permissionMode = mode === "bypassPermissions" ? "auto" : mode;
+            chat.model = m;
+            pane.settingsRestored = true;
+        }
     }
 
     Connections {
         target: chat
-        function onFinished(ok) {
-            // A send that failed puts the message back, unless the user has
-            // already started typing something new.
-            if (!ok && pane.lastSent && composer.text === "")
-                composer.text = pane.lastSent;
-            if (ok)
-                win.toast(qsTr("Claude is done"));
-            pane.lastSent = "";
+        function onSettingsChanged() {
+            if (!pane.settingsRestored)
+                return;
+            chatSettings.permissionMode = chat.permissionMode;
+            chatSettings.model = chat.model;
         }
-        function onErrorChanged() {
-            if (chat.error && !chat.running && pane.lastSent && composer.text === "") {
-                composer.text = pane.lastSent;
-                pane.lastSent = "";
-            }
+        function onFinished(ok) {
+            if (ok && chat.queued.length === 0)
+                win.toast(qsTr("Claude is done"));
+        }
+        // A message that could not even start comes back to the box, in
+        // front of anything typed since.
+        function onSendFailed(text) {
+            composer.text = composer.text.trim() === "" ? text : text + "\n" + composer.text;
+            composer.cursorPosition = composer.length;
         }
     }
 
@@ -76,17 +142,17 @@ Rectangle {
         anchors.fill: parent
         spacing: 0
 
-        // ---- Top bar: what this chat is, and where it runs.
+        // ---- Top bar, one line: what this chat is, and where it runs.
         Rectangle {
             Layout.fillWidth: true
-            Layout.preferredHeight: topBar.implicitHeight + 20
+            Layout.preferredHeight: Style.buttonHeight + 12
             color: Style.panel
 
             RowLayout {
                 id: topBar
                 anchors.fill: parent
                 anchors.leftMargin: Style.pad
-                anchors.rightMargin: 10
+                anchors.rightMargin: 8
                 spacing: Style.gap
 
                 QuietButton {
@@ -96,32 +162,31 @@ Rectangle {
                     onClicked: win.setSidebar(true)
                 }
 
-                ColumnLayout {
+                Text {
+                    id: titleText
                     Layout.fillWidth: true
-                    spacing: 0
-                    Text {
-                        id: titleText
-                        Layout.fillWidth: true
-                        maximumLineCount: 1
-                        ToolTip.visible: titleHover.hovered && truncated
-                        ToolTip.text: text
-                        HoverHandler { id: titleHover }
-                        text: pane.hasChat ? (transcript.title || qsTr("Untitled chat")) : qsTr("New chat")
-                        elide: Text.ElideRight
-                        color: Style.text
-                        font.family: Style.uiFont
-                        font.pixelSize: Style.title
-                        font.weight: Font.DemiBold
-                        font.letterSpacing: Style.letterSpacing
-                    }
-                    PathCrumbs {
-                        Layout.fillWidth: true
-                        path: win.folder
-                        maxParts: 2
-                        visible: win.folder !== ""
-                        tip: qsTr("%1 — click to open a terminal here").arg(Style.shortPath(win.folder))
-                        onSegmentClicked: dir => launcher.openTerminal(dir)
-                    }
+                    Layout.minimumWidth: Style.base * 6
+                    maximumLineCount: 1
+                    ToolTip.visible: titleHover.hovered && (truncated || !crumbs.visible) && win.folder !== ""
+                    ToolTip.text: text + "\n" + Style.shortPath(win.folder)
+                    HoverHandler { id: titleHover }
+                    text: pane.hasChat ? (transcript.title || qsTr("Untitled chat")) : qsTr("New chat")
+                    elide: Text.ElideRight
+                    color: Style.text
+                    font.family: Style.uiFont
+                    font.pixelSize: Style.title
+                    font.weight: Font.DemiBold
+                    font.letterSpacing: Style.letterSpacing
+                }
+                // The folder, only when there is room for it beside the title.
+                PathCrumbs {
+                    id: crumbs
+                    Layout.maximumWidth: implicitWidth
+                    path: win.folder
+                    maxParts: 1
+                    visible: win.folder !== "" && topBar.width > Style.base * 40
+                    tip: qsTr("%1 — click to open a terminal here").arg(Style.shortPath(win.folder))
+                    onSegmentClicked: dir => launcher.openTerminal(dir)
                 }
 
                 QuietButton {
@@ -147,53 +212,92 @@ Rectangle {
             }
         }
 
-        // ---- The conversation.
+        // ---- The conversation. Drawn above the composer so the "Jump to
+        // latest" pill can sit on the line between them.
         Item {
             Layout.fillWidth: true
             Layout.fillHeight: true
+            z: 1
 
             ListView {
                 id: list
+                objectName: "chatList"
                 anchors.fill: parent
                 clip: true
                 model: transcript
                 spacing: 0
                 activeFocusOnTab: true
                 boundsBehavior: Flickable.StopAtBounds
+                flickDeceleration: Style.flickDeceleration
+                maximumFlickVelocity: Style.maxFlickVelocity
                 topMargin: Style.pad
                 bottomMargin: Style.pad
+                // Rows keep their own open or folded state (thinking, tool
+                // output), so they are not reused; a deep cache keeps long
+                // chats smooth instead.
                 reuseItems: false
-                cacheBuffer: 600
-                ScrollBar.vertical: ScrollBar {}
+                cacheBuffer: 1200
+                ScrollBar.vertical: Style.CalmScrollBar {
+                    onPressedChanged: if (!pressed) pane.stick = list.atBottom
+                }
 
                 readonly property bool atBottom: contentHeight <= height || contentY + height >= contentHeight + originY - 40
 
+                // Stay put while reading older rows; follow only at the bottom.
                 onMovementEnded: pane.stick = atBottom
                 onCountChanged: if (pane.stick) Qt.callLater(list.positionViewAtEnd)
-                onContentHeightChanged: if (pane.stick && !moving) Qt.callLater(list.positionViewAtEnd)
+                onContentHeightChanged: if (pane.stick && !moving && !wheelArea.glide.running) Qt.callLater(list.positionViewAtEnd)
+
+                Style.WheelArea {
+                    id: wheelArea
+                    flick: list
+                    onScrolled: dy => {
+                        if (dy < 0)
+                            pane.stick = false;
+                        else if (dy > 0)
+                            pane.stick = Style.maxY(list) - (wheelArea.glide.running ? wheelArea.glide.to : list.contentY) < 40;
+                    }
+                }
+
+                // Moves by `dy` with the same glide as the wheel.
+                function scrollBy(dy) {
+                    const y = Style.scrollBy(list, wheelArea.glide, dy, true);
+                    pane.stick = Style.maxY(list) - y < 40;
+                }
+                function toEnd() {
+                    wheelArea.glide.stop();
+                    pane.stick = true;
+                    list.positionViewAtEnd();
+                }
 
                 Connections {
                     target: transcript
                     function onLoaded() {
+                        wheelArea.glide.stop();
                         pane.stick = true;
                         Qt.callLater(list.positionViewAtEnd);
                     }
                 }
 
                 Keys.onPressed: event => {
-                    const step = Style.base * 3;
-                    if (event.key === Qt.Key_J || event.key === Qt.Key_Down) {
-                        list.contentY = Math.min(list.contentY + step, list.contentHeight + list.originY - list.height + list.bottomMargin);
-                        event.accepted = true;
-                    } else if (event.key === Qt.Key_K || event.key === Qt.Key_Up) {
-                        list.contentY = Math.max(list.originY - list.topMargin, list.contentY - step);
+                    const k = event.key;
+                    if (k === Qt.Key_J || k === Qt.Key_Down)
+                        list.scrollBy(Style.wheelStep / 2);
+                    else if (k === Qt.Key_K || k === Qt.Key_Up)
+                        list.scrollBy(-Style.wheelStep / 2);
+                    else if (k === Qt.Key_PageDown || k === Qt.Key_Space)
+                        list.scrollBy(list.height * 0.85);
+                    else if (k === Qt.Key_PageUp)
+                        list.scrollBy(-list.height * 0.85);
+                    else if (k === Qt.Key_Home) {
+                        wheelArea.glide.stop();
                         pane.stick = false;
-                        event.accepted = true;
-                    } else if (event.key === Qt.Key_G && (event.modifiers & Qt.ShiftModifier)) {
-                        pane.stick = true;
-                        list.positionViewAtEnd();
-                        event.accepted = true;
-                    }
+                        list.positionViewAtBeginning();
+                    } else if (k === Qt.Key_End || (k === Qt.Key_G && (event.modifiers & Qt.ShiftModifier)))
+                        list.toEnd();
+                    else
+                        return;
+                    event.accepted = true;
                 }
 
                 delegate: Item {
@@ -236,24 +340,36 @@ Rectangle {
                       : qsTr("This chat has no messages yet.")
             }
 
+            // A small pill on the line above the box, half in the composer's
+            // top padding, so it covers as little of the chat as it can.
             QuietButton {
+                id: jumpPill
                 anchors.horizontalCenter: parent.horizontalCenter
                 anchors.bottom: parent.bottom
-                anchors.bottomMargin: 12
-                visible: !list.atBottom && list.count > 0
+                anchors.bottomMargin: -Style.gap + 1
+                implicitHeight: Style.buttonHeight - 4
+                leftPadding: 12
+                rightPadding: 12
+                opacity: !list.atBottom && list.count > 0 ? 1 : 0
+                visible: opacity > 0
+                Behavior on opacity { NumberAnimation { duration: 150 } }
                 primary: true
-                text: qsTr("Jump to latest")
-                onClicked: {
-                    pane.stick = true;
-                    list.positionViewAtEnd();
+                compact: true
+                text: "↓ " + qsTr("Jump to latest")
+                background: Rectangle {
+                    radius: height / 2
+                    color: jumpPill.hovered ? Qt.lighter(theme.accent, 1.12) : theme.accent
+                    border.width: jumpPill.visualFocus ? 2 : 1
+                    border.color: jumpPill.visualFocus ? Style.text : Style.window
                 }
+                onClicked: list.toEnd()
             }
         }
 
         // ---- Composer.
         Rectangle {
             Layout.fillWidth: true
-            Layout.preferredHeight: composerColumn.implicitHeight + 24
+            Layout.preferredHeight: composerColumn.implicitHeight + 2 * Style.gap
             color: Style.panel
             Rectangle {
                 width: parent.width
@@ -266,47 +382,145 @@ Rectangle {
                 width: Math.min(parent.width - 2 * Style.pad, pane.columnWidth)
                 anchors.horizontalCenter: parent.horizontalCenter
                 anchors.verticalCenter: parent.verticalCenter
-                spacing: 8
+                spacing: Style.gap
 
                 // What Claude is doing right now.
                 RowLayout {
                     Layout.fillWidth: true
                     visible: chat.running
-                    spacing: 8
+                    spacing: Style.gap
                     BusyIndicator {
-                        Layout.preferredWidth: Style.base * 1.6
-                        Layout.preferredHeight: Style.base * 1.6
+                        Layout.preferredWidth: Style.buttonHeight
+                        Layout.preferredHeight: Style.buttonHeight
+                        padding: 4
                         running: chat.running
                     }
                     BodyText {
                         Layout.fillWidth: true
                         text: chat.status || qsTr("Working…")
                         color: Style.dim
-                        elide: Text.ElideRight
-                        maximumLineCount: 1
+                        wrapMode: Text.Wrap
                     }
                     QuietButton {
                         compact: true
                         danger: true
                         text: qsTr("Stop")
+                        ToolTip.visible: hovered
+                        ToolTip.text: qsTr("Stop this reply. Queued messages wait.")
                         onClicked: chat.stop()
+                    }
+                }
+
+                // Messages written while Claude works wait here, oldest first.
+                Repeater {
+                    model: chat.queued
+                    delegate: Rectangle {
+                        id: queuedCard
+                        required property string modelData
+                        required property int index
+                        Layout.fillWidth: true
+                        Layout.preferredHeight: Style.buttonHeight
+                        radius: Math.min(6, theme.radius)
+                        color: Style.raised
+                        border.color: Style.line
+
+                        RowLayout {
+                            anchors.fill: parent
+                            anchors.leftMargin: 10
+                            anchors.rightMargin: 2
+                            spacing: 6
+                            Text {
+                                text: qsTr("Queued:")
+                                color: Style.dim
+                                font.family: Style.uiFont
+                                font.pixelSize: Style.small
+                                font.weight: Font.DemiBold
+                                font.letterSpacing: Style.letterSpacing
+                            }
+                            Text {
+                                Layout.fillWidth: true
+                                text: queuedCard.modelData.replace(/\s+/g, " ")
+                                elide: Text.ElideRight
+                                maximumLineCount: 1
+                                color: Style.text
+                                font.family: Style.uiFont
+                                font.pixelSize: Style.small
+                                font.letterSpacing: Style.letterSpacing
+                                HoverHandler { id: queuedHover }
+                                ToolTip.visible: queuedHover.hovered
+                                ToolTip.text: queuedCard.modelData
+                                ToolTip.delay: 300
+                            }
+                            QuietButton {
+                                Layout.preferredHeight: Style.buttonHeight - 4
+                                Layout.preferredWidth: Style.buttonHeight - 4
+                                compact: true
+                                text: "×"
+                                ToolTip.visible: hovered
+                                ToolTip.text: qsTr("Remove from the queue")
+                                onClicked: chat.removeQueued(queuedCard.index)
+                            }
+                        }
+                    }
+                }
+
+                // After a stop or an error the queue waits for a go-ahead.
+                RowLayout {
+                    Layout.fillWidth: true
+                    visible: !chat.running && chat.queued.length > 0
+                    spacing: Style.gap
+                    BodyText {
+                        Layout.fillWidth: true
+                        color: Style.dim
+                        font.pixelSize: Style.small
+                        text: qsTr("Claude stopped. Your queued messages are waiting.")
+                    }
+                    QuietButton {
+                        compact: true
+                        text: qsTr("Clear")
+                        onClicked: chat.clearQueue()
+                    }
+                    QuietButton {
+                        compact: true
+                        primary: true
+                        text: qsTr("Send now")
+                        onClicked: chat.sendQueued()
                     }
                 }
 
                 RowLayout {
                     Layout.fillWidth: true
-                    spacing: 8
+                    spacing: Style.gap
 
                     ScrollView {
                         Layout.fillWidth: true
-                        Layout.preferredHeight: Math.min(Math.max(composer.implicitHeight, Style.rowHeight + 8), Style.base * 10)
+                        Layout.preferredHeight: Math.min(composer.implicitHeight, Style.base * 10)
 
                         TextArea {
                             id: composer
-                            placeholderText: hasChatOrFolder ? qsTr("Write a message to Claude") : qsTr("Pick a chat first")
+                            objectName: "composer"
+                            // Our own hint instead of Material's floating
+                            // one, which sits wrong in a short box.
+                            readonly property string hint: !hasChatOrFolder ? qsTr("Pick a chat first")
+                                           : chat.running ? qsTr("Write the next message. It waits its turn.")
+                                           : qsTr("Write a message to Claude")
+                            Text {
+                                x: composer.leftPadding
+                                y: composer.topPadding
+                                width: composer.width - composer.leftPadding - composer.rightPadding
+                                visible: composer.length === 0 && composer.preeditText === ""
+                                text: composer.hint
+                                elide: Text.ElideRight
+                                color: Style.faint
+                                font: composer.font
+                            }
                             readonly property bool hasChatOrFolder: pane.hasChat || win.folder !== ""
                             enabled: hasChatOrFolder
                             wrapMode: TextEdit.Wrap
+                            topPadding: 10
+                            bottomPadding: 10
+                            // Material's own minimum is tall; one line plus air is enough.
+                            implicitHeight: Math.max(contentHeight + topPadding + bottomPadding, Style.rowHeight + 6)
                             font.family: Style.uiFont
                             font.pixelSize: Style.base
                             font.letterSpacing: Style.letterSpacing
@@ -328,10 +542,12 @@ Rectangle {
 
                     QuietButton {
                         Layout.alignment: Qt.AlignBottom
-                        Layout.bottomMargin: 4
+                        Layout.bottomMargin: 2
                         primary: true
                         text: qsTr("Send")
-                        enabled: !chat.running && composer.text.trim() !== "" && composer.enabled
+                        enabled: composer.text.trim() !== "" && composer.enabled
+                        ToolTip.visible: hovered && chat.running
+                        ToolTip.text: qsTr("Claude is busy, so this waits its turn.")
                         onClicked: pane.send()
                     }
                 }
@@ -339,7 +555,50 @@ Rectangle {
                 // Quiet options under the box.
                 RowLayout {
                     Layout.fillWidth: true
-                    spacing: 8
+                    spacing: Style.gap
+
+                    // The mode as a pill: a mark and a word. Bypass is in
+                    // the warning colour, with a warning sign.
+                    QuietButton {
+                        id: modePill
+                        readonly property bool risky: chat.permissionMode === "bypassPermissions"
+                        compact: true
+                        text: pane.modeLabel(chat.permissionMode) + "  ▾"
+                        labelColor: risky ? Style.warnText : Style.text
+                        tone: risky ? Style.tint(Style.warnText, 0.18) : Style.button
+                        background: Rectangle {
+                            radius: height / 2
+                            color: modePill.down ? Style.line : modePill.hovered && !modePill.risky ? Style.buttonHover : modePill.tone
+                            border.width: modePill.visualFocus ? 2 : 1
+                            border.color: modePill.visualFocus ? theme.accent
+                                        : modePill.risky ? Style.warnText : Style.line
+                        }
+                        leftPadding: 12
+                        rightPadding: 12
+                        ToolTip.visible: hovered
+                        ToolTip.text: pane.modeInfo(chat.permissionMode).tip + "\n" + qsTr("Shift+Tab changes the mode.")
+                        onClicked: modeMenu.open()
+
+                        Menu {
+                            id: modeMenu
+                            y: -height
+                            Material.roundedScale: theme.radius
+                            Repeater {
+                                model: pane.modes
+                                delegate: MenuItem {
+                                    required property var modelData
+                                    text: pane.modeLabel(modelData.value)
+                                    checkable: true
+                                    checked: modelData.value === chat.permissionMode
+                                    font.family: Style.uiFont
+                                    font.pixelSize: Style.base
+                                    Material.foreground: modelData.value === "bypassPermissions" ? Style.warnText : Style.text
+                                    onTriggered: pane.setMode(modelData.value)
+                                }
+                            }
+                        }
+                    }
+
                     OptionPicker {
                         label: qsTr("Model")
                         options: [
@@ -351,22 +610,81 @@ Rectangle {
                         value: chat.model
                         onPicked: v => chat.model = v
                     }
-                    OptionPicker {
-                        label: qsTr("Claude")
-                        options: [
-                            { value: "acceptEdits", text: qsTr("Can edit files") },
-                            { value: "plan", text: qsTr("Plan only") }
-                        ]
-                        value: chat.permissionMode
-                        onPicked: v => chat.permissionMode = v
-                    }
                     Item { Layout.fillWidth: true }
                     Text {
                         visible: !chat.claudePath
+                        Layout.fillWidth: true
+                        horizontalAlignment: Text.AlignRight
+                        wrapMode: Text.Wrap
                         text: qsTr("Claude Code is not installed")
                         color: Style.warnText
                         font.family: Style.uiFont
                         font.pixelSize: Style.small
+                    }
+                }
+            }
+        }
+    }
+
+    // Bypass runs anything, so it always asks first.
+    Dialog {
+        id: bypassDialog
+        objectName: "bypassDialog"
+        parent: Overlay.overlay
+        anchors.centerIn: parent
+        width: Math.min(parent.width - 48, Style.base * 30)
+        modal: true
+        padding: Style.pad + 6
+        Material.theme: Material.Dark
+        Material.roundedScale: theme.radius
+        Overlay.modal: Rectangle { color: "#b0080a0c" }
+        focus: true
+        closePolicy: Popup.CloseOnEscape
+        onOpened: cancelButton.forceActiveFocus()
+
+        background: Rectangle {
+            color: Style.panel
+            radius: theme.radius
+            border.color: Style.warnText
+        }
+
+        contentItem: ColumnLayout {
+            spacing: Style.gap + 4
+            // The window's own Esc shortcut would win over the dialog, so
+            // the dialog claims Esc first and treats it as Cancel.
+            Keys.onShortcutOverride: event => event.accepted = event.key === Qt.Key_Escape || event.key === Qt.Key_Tab || event.key === Qt.Key_Backtab
+            Keys.onEscapePressed: bypassDialog.close()
+            Text {
+                Layout.fillWidth: true
+                text: "⚠\uFE0E " + qsTr("Use Bypass mode?")
+                color: Style.warnText
+                wrapMode: Text.Wrap
+                font.family: Style.uiFont
+                font.pixelSize: Style.title
+                font.weight: Font.DemiBold
+                font.letterSpacing: Style.letterSpacing
+            }
+            BodyText {
+                Layout.fillWidth: true
+                text: qsTr("Claude will run any command without asking. Only use this in folders you trust.")
+            }
+            RowLayout {
+                Layout.fillWidth: true
+                Layout.topMargin: 4
+                spacing: Style.gap
+                Item { Layout.fillWidth: true }
+                QuietButton {
+                    id: cancelButton
+                    text: qsTr("Cancel")
+                    onClicked: bypassDialog.close()
+                }
+                QuietButton {
+                    text: qsTr("Use Bypass")
+                    labelColor: Style.window
+                    tone: Style.warnText
+                    onClicked: {
+                        chat.permissionMode = "bypassPermissions";
+                        bypassDialog.close();
                     }
                 }
             }

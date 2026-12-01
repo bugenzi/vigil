@@ -6,8 +6,8 @@ Rectangle {
     property alias text: word.text
     property color tone: Style.dim
     property bool filled: false
-    implicitWidth: word.implicitWidth + 14
-    implicitHeight: word.implicitHeight + 4
+    implicitWidth: word.implicitWidth + 12
+    implicitHeight: word.implicitHeight + 2
     radius: Math.min(4, theme.radius)
     color: filled ? tone : Style.tint(tone, 0.16)
     border.width: filled ? 0 : 1

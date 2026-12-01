@@ -7,6 +7,8 @@ import QtQuick.Layouts
 Rectangle {
     id: sidebar
     color: Style.panel
+    // Narrow and steady, so the chat gets the room.
+    Layout.maximumWidth: Style.sidebarWidth
 
     signal openRequested(string file, string cwd)
     signal helpRequested()
@@ -99,8 +101,8 @@ Rectangle {
         RowLayout {
             Layout.fillWidth: true
             Layout.leftMargin: Style.pad
-            Layout.rightMargin: 8
-            Layout.topMargin: 10
+            Layout.rightMargin: 6
+            Layout.topMargin: 6
             spacing: 4
 
             Text {
@@ -131,13 +133,16 @@ Rectangle {
         TextField {
             id: search
             Layout.fillWidth: true
-            Layout.leftMargin: 12
-            Layout.rightMargin: 12
+            Layout.leftMargin: 8
+            Layout.rightMargin: 8
             Layout.topMargin: 6
-            Layout.bottomMargin: 6
+            Layout.bottomMargin: 4
             placeholderText: qsTr("Search chats")
             font.family: Style.uiFont
             font.pixelSize: Style.base
+            topPadding: 6
+            bottomPadding: 6
+            implicitHeight: Style.rowHeight
             Material.roundedScale: theme.radius
             Material.containerStyle: Material.Outlined
             onTextChanged: sidebar.sync()
@@ -174,10 +179,19 @@ Rectangle {
             model: model
             currentIndex: -1
             boundsBehavior: Flickable.StopAtBounds
+            flickDeceleration: Style.flickDeceleration
+            maximumFlickVelocity: Style.maxFlickVelocity
             keyNavigationEnabled: false
             highlightMoveDuration: 0
-            ScrollBar.vertical: ScrollBar {}
+            // Rows hold no state of their own, so they are safe to reuse.
+            reuseItems: true
+            ScrollBar.vertical: Style.CalmScrollBar {}
             activeFocusOnTab: true
+
+            Style.WheelArea {
+                id: wheelArea
+                flick: list
+            }
 
             Keys.onPressed: event => {
                 if (event.key === Qt.Key_J || event.key === Qt.Key_Down) {
@@ -189,6 +203,16 @@ Rectangle {
                 } else if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter) {
                     sidebar.openAt(currentIndex);
                     event.accepted = true;
+                } else if (event.key === Qt.Key_PageDown || event.key === Qt.Key_PageUp) {
+                    // Pages scroll the list; they don't open chats on the way.
+                    Style.scrollBy(list, wheelArea.glide, (event.key === Qt.Key_PageDown ? 0.85 : -0.85) * list.height, true);
+                    event.accepted = true;
+                } else if (event.key === Qt.Key_Home) {
+                    Style.scrollTo(list, wheelArea.glide, Style.minY(list), true);
+                    event.accepted = true;
+                } else if (event.key === Qt.Key_End) {
+                    Style.scrollTo(list, wheelArea.glide, Style.maxY(list), true);
+                    event.accepted = true;
                 }
             }
 
@@ -196,7 +220,7 @@ Rectangle {
             section.delegate: Item {
                 required property string section
                 width: ListView.view.width
-                height: sectionText.implicitHeight + 20
+                height: sectionText.implicitHeight + 12
                 Text {
                     id: sectionText
                     anchors.left: parent.left
@@ -225,12 +249,12 @@ Rectangle {
                 readonly property bool selected: file === transcript.file
 
                 width: ListView.view.width
-                height: Math.max(Style.rowHeight, body.implicitHeight + 16)
+                height: Math.max(Style.rowHeight, body.implicitHeight + 10)
                 color: selected ? Style.selected : rowMouse.containsMouse ? Style.hover : "transparent"
                 Behavior on color { ColorAnimation { duration: 120 } }
 
                 Rectangle {
-                    width: 4
+                    width: 3
                     height: parent.height
                     color: theme.accent
                     visible: row.selected
@@ -250,10 +274,11 @@ Rectangle {
                     anchors.right: parent.right
                     anchors.verticalCenter: parent.verticalCenter
                     anchors.leftMargin: Style.pad
-                    anchors.rightMargin: 12
-                    spacing: 2
+                    anchors.rightMargin: 14
+                    spacing: 1
 
                     Text {
+                        id: titleLine
                         width: parent.width
                         text: row.title
                         color: Style.text
@@ -261,7 +286,7 @@ Rectangle {
                         font.pixelSize: Style.base
                         font.weight: row.selected ? Font.DemiBold : Font.Normal
                         font.letterSpacing: Style.letterSpacing
-                        lineHeight: 1.3
+                        lineHeight: 1.2
                         wrapMode: Text.Wrap
                         maximumLineCount: 2
                         elide: Text.ElideRight
@@ -291,6 +316,10 @@ Rectangle {
                     anchors.fill: parent
                     hoverEnabled: true
                     cursorShape: Qt.PointingHandCursor
+                    // Long titles show in full on hover.
+                    ToolTip.visible: containsMouse && titleLine.truncated
+                    ToolTip.delay: 500
+                    ToolTip.text: row.title
                     onClicked: {
                         sidebar.openAt(row.index);
                         list.forceActiveFocus();
@@ -301,7 +330,7 @@ Rectangle {
 
         QuietButton {
             Layout.fillWidth: true
-            Layout.margins: 12
+            Layout.margins: 6
             text: qsTr("Hide list")
             compact: true
             ToolTip.visible: hovered

@@ -14,6 +14,7 @@
         <file alias="OptionPicker.qml">OptionPicker.qml</file>
         <file alias="PathCrumbs.qml">PathCrumbs.qml</file>
         <file alias="QuietButton.qml">QuietButton.qml</file>
+        <file alias="RightPane.qml">RightPane.qml</file>
         <file alias="SegmentedSwitch.qml">SegmentedSwitch.qml</file>
         <file alias="SessionSidebar.qml">SessionSidebar.qml</file>
         <file alias="SettingsPopup.qml">SettingsPopup.qml</file>
@@ -21,6 +22,7 @@
         <file alias="Style.qml">Style.qml</file>
         <file alias="TagLabel.qml">TagLabel.qml</file>
         <file alias="ToolCard.qml">ToolCard.qml</file>
+        <file alias="WorkLogPane.qml">WorkLogPane.qml</file>
         <file alias="i18n/en.json">i18n/en.json</file>
     </qresource>
 </RCC>

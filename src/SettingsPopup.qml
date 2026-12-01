@@ -11,7 +11,7 @@ Popup {
     width: Math.min(parent.width - 48, 460)
     modal: true
     focus: true
-    padding: 24
+    padding: 18
     Material.theme: Material.Dark
     Material.roundedScale: theme.radius
     Overlay.modal: Rectangle { color: "#b0080a0c" }

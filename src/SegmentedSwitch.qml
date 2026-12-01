@@ -10,24 +10,24 @@ Rectangle {
     property bool big: false
     signal picked(string key)
 
-    readonly property int segHeight: big ? Style.rowHeight : Math.max(32, Math.round(Style.base * 2))
-    implicitHeight: segHeight + 6
-    implicitWidth: segRow.implicitWidth + 6
+    readonly property int segHeight: big ? Style.buttonHeight + 2 : Style.buttonHeight - 2
+    implicitHeight: segHeight + 4
+    implicitWidth: segRow.implicitWidth + 4
     radius: Math.min(8, theme.radius)
     color: Style.raised
     border.color: Style.line
 
     Row {
         id: segRow
-        x: 3
-        y: 3
+        x: 2
+        y: 2
         Repeater {
             model: seg.options
             delegate: Rectangle {
                 id: piece
                 required property var modelData
                 readonly property bool on: seg.current === modelData.key
-                width: seg.stretch ? (seg.width - 6) / seg.options.length : label.implicitWidth + 28
+                width: seg.stretch ? (seg.width - 4) / seg.options.length : label.implicitWidth + 20
                 height: seg.segHeight
                 radius: Math.min(6, theme.radius)
                 color: on ? theme.accent : (pieceMouse.containsMouse ? Style.hover : "transparent")

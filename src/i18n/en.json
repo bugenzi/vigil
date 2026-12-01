@@ -5,5 +5,7 @@
   "%n hours ago": { "one": "%n hour ago", "other": "%n hours ago" },
   "%n days ago": { "one": "%n day ago", "other": "%n days ago" },
   "Show all %n lines": { "one": "Show %n line", "other": "Show all %n lines" },
-  "Commit (%n files)": { "one": "Commit (%n file)", "other": "Commit (%n files)" }
+  "Commit (%n files)": { "one": "Commit (%n file)", "other": "Commit (%n files)" },
+  "%n edits": { "one": "%n edit", "other": "%n edits" },
+  "%n failed": { "one": "%n failed", "other": "%n failed" }
 }

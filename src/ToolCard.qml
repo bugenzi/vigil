@@ -82,7 +82,7 @@ Rectangle {
                     onClicked: win.showFile(card.filePath)
                     ToolTip.visible: containsMouse
                     ToolTip.delay: 500
-                    ToolTip.text: qsTr("Show changes in %1").arg(Style.shortPath(card.filePath))
+                    ToolTip.text: qsTr("Show what Claude changed in %1, and why").arg(Style.shortPath(card.filePath))
                 }
             }
 

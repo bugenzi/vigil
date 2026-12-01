@@ -20,8 +20,20 @@ mark, and counts are spelled out as "Removed" and "Added").
   and MCP servers. Choose up front whether Claude may edit files or only plan.
   For anything that needs approvals, **Open in terminal** continues the same
   chat in the Claude Code CLI.
-- **Changes** run `git` in the chat's folder. Files Claude edited in this chat
-  are marked "Claude". War Room never discards or resets your work.
+- **Work log** shows what Claude did in this chat, read from the chat itself,
+  so it works in any folder, git or not: Claude's plan as a checklist
+  ("Done", "Now", "Next"), the file it is editing right now, and every file it
+  changed. Click a file to read its story: each edit, the reason Claude gave
+  just before it ("Why"), the lines removed and added, and any edit that
+  failed. **Show in chat** jumps to that moment in the conversation. Clicking
+  a file name in the chat opens it here too.
+- **Git** runs `git` in the chat's folder. When that folder is not a
+  repository but the files Claude edited are (a chat in `~/Work` editing
+  `~/Work/app`), it uses theirs. Files Claude edited in this chat are marked
+  "Claude". War Room never discards or resets your work.
+
+  The switch at the top of the right side picks Work log or Git, and is
+  remembered.
 - **Editor** is the one picked with `omarchy default editor` (nvim otherwise).
 
 ## Use
@@ -36,7 +48,7 @@ Or open **War Room** from the app launcher (`Super + Space`).
 | Key | Action |
 | --- | --- |
 | `?` | Show all shortcuts |
-| `Ctrl+1` / `Ctrl+2` | Chat / Changes |
+| `Ctrl+1` / `Ctrl+2` | Chat / Work log or Git |
 | `Tab` | Next pane |
 | `Ctrl+B` | Show or hide the chat list |
 | `Ctrl+K` | Search chats |

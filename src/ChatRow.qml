@@ -20,7 +20,7 @@ Item {
 
     height: loader.item ? loader.item.implicitHeight + gapBelow : 0
     // More air before a new speaker, less between tool steps.
-    readonly property int gapBelow: kind === "tool" || kind === "thinking" ? 6 : Style.gap + 6
+    readonly property int gapBelow: kind === "tool" || kind === "thinking" ? 4 : Style.gap + 4
 
     Loader {
         id: loader
@@ -35,16 +35,16 @@ Item {
     Component {
         id: userView
         Rectangle {
-            implicitHeight: userCol.implicitHeight + 24
+            implicitHeight: userCol.implicitHeight + 14
             radius: Math.min(10, Math.max(4, theme.radius))
             color: Style.tint(theme.accent, 0.10)
             border.color: Style.tint(theme.accent, 0.30)
             Column {
                 id: userCol
-                x: 16
-                y: 12
-                width: parent.width - 32
-                spacing: 4
+                x: 12
+                y: 7
+                width: parent.width - 24
+                spacing: 2
                 SpeakerLabel { text: qsTr("You") }
                 BodyText {
                     width: parent.width
@@ -57,29 +57,30 @@ Item {
     Component {
         id: assistantView
         Item {
-            implicitHeight: asstCol.implicitHeight + 8
+            implicitHeight: asstCol.implicitHeight + 4
             HoverHandler { id: asstHover }
+            // Floats over the top right, so it adds no height to the row.
+            QuietButton {
+                anchors.right: parent.right
+                anchors.top: parent.top
+                z: 1
+                compact: true
+                text: qsTr("Copy")
+                visible: opacity > 0
+                opacity: asstHover.hovered ? 1 : 0
+                Behavior on opacity { NumberAnimation { duration: 120 } }
+                onClicked: {
+                    launcher.copy(row.body);
+                    win.toast(qsTr("Copied"));
+                }
+            }
             Column {
                 id: asstCol
                 x: 4
-                y: 4
+                y: 2
                 width: parent.width - 8
-                spacing: 4
-                RowLayout {
-                    width: parent.width
-                    SpeakerLabel { text: qsTr("Claude") }
-                    Item { Layout.fillWidth: true }
-                    QuietButton {
-                        compact: true
-                        text: qsTr("Copy")
-                        opacity: asstHover.hovered ? 1 : 0
-                        Behavior on opacity { NumberAnimation { duration: 120 } }
-                        onClicked: {
-                            launcher.copy(row.body);
-                            win.toast(qsTr("Copied"));
-                        }
-                    }
-                }
+                spacing: 0
+                SpeakerLabel { text: qsTr("Claude") }
                 BodyText {
                     width: parent.width
                     text: row.body
@@ -94,7 +95,7 @@ Item {
         id: thinkingView
         Column {
             property bool open: false
-            spacing: 4
+            spacing: 2
             Text {
                 text: (parent.open ? "▾  " : "▸  ") + qsTr("Thinking…")
                 color: Style.faint
@@ -102,8 +103,8 @@ Item {
                 font.pixelSize: Style.small
                 font.letterSpacing: Style.letterSpacing
                 leftPadding: 4
-                topPadding: 4
-                bottomPadding: 4
+                topPadding: 2
+                bottomPadding: 2
                 MouseArea {
                     anchors.fill: parent
                     cursorShape: Qt.PointingHandCursor

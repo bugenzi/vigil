@@ -7,6 +7,8 @@
 #include <QQuickTextDocument>
 #include <QTextBlock>
 #include <QTextBlockFormat>
+#include <QTextCharFormat>
+#include <QTextFragment>
 #include <QTextCursor>
 #include <QTextDocument>
 #include <QDir>
@@ -142,6 +144,31 @@ void Launcher::spaceLines(QQuickTextDocument *document, int percent) const {
     QTextCursor cursor(doc);
     cursor.select(QTextCursor::Document);
     cursor.mergeBlockFormat(format);
+}
+
+void Launcher::colorLinksIn(QTextDocument *doc, const QColor &color) {
+    if (!doc)
+        return;
+    QTextCharFormat format;
+    format.setForeground(color);
+    format.setFontUnderline(true);
+    for (QTextBlock block = doc->begin(); block.isValid(); block = block.next()) {
+        for (auto it = block.begin(); !it.atEnd(); ++it) {
+            const QTextFragment fragment = it.fragment();
+            const QTextCharFormat current = fragment.charFormat();
+            if (!fragment.isValid() || !current.isAnchor() || current.foreground().color() == color)
+                continue;
+            QTextCursor cursor(doc);
+            cursor.setPosition(fragment.position());
+            cursor.setPosition(fragment.position() + fragment.length(), QTextCursor::KeepAnchor);
+            cursor.mergeCharFormat(format);
+        }
+    }
+}
+
+void Launcher::colorLinks(QQuickTextDocument *document, const QColor &color) const {
+    if (document)
+        colorLinksIn(document->textDocument(), color);
 }
 
 bool Launcher::isImage(const QString &path) const {

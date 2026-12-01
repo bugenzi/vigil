@@ -239,6 +239,9 @@ QtObject {
     readonly property color hunkBg: "#1a2430"
     readonly property color errorBg: "#3a1d1f"
     readonly property color warnText: "#f0b86e"
+    // Links: the theme's accent softened toward the text colour, so they
+    // read on the dark background and still stand out. Always underlined.
+    readonly property color link: Qt.tint(text, tint(theme.accent, 0.7))
     // Skills get their own soft violet, so they stand apart from file
     // edits (the accent) and errors (red). Always with a word beside it.
     readonly property color skillTone: "#b49bf0"

@@ -6,6 +6,8 @@
 #include <QImage>
 #include <QFile>
 #include <QTemporaryDir>
+#include <QTextBlock>
+#include <QTextDocument>
 #include <QtTest>
 
 #include "chat.h"
@@ -107,6 +109,27 @@ private slots:
         }
         QCOMPARE(got, QStringList({"deploy|project|custom|Ship it", "notes|yours|custom|Take notes",
                                    "pdf|anthropic|-|PDFs", "tidy:lint|plugin|-|Lint things"}));
+    }
+    void linksAreRecolored() {
+        QTextDocument doc;
+        doc.setMarkdown("See [the docs](https://example.com) and plain text.");
+        const QColor link("#e8d27a");
+        Launcher::colorLinksIn(&doc, link);
+        int links = 0, plain = 0;
+        for (QTextBlock b = doc.begin(); b.isValid(); b = b.next())
+            for (auto it = b.begin(); !it.atEnd(); ++it) {
+                const QTextCharFormat f = it.fragment().charFormat();
+                if (f.isAnchor()) {
+                    ++links;
+                    QCOMPARE(f.foreground().color(), link);
+                    QVERIFY(f.fontUnderline());
+                } else {
+                    ++plain;
+                    QVERIFY(f.foreground().color() != link);
+                }
+            }
+        QCOMPARE(links, 1);
+        QVERIFY(plain > 0);
     }
     void editorOpensNvimAtLine() {
         const auto command = Launcher::editorCommand("nvim", "/tmp/a.cpp", 12);

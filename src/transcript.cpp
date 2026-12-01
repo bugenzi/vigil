@@ -330,6 +330,15 @@ QVariantList Transcript::fileEdits(const QString &path) const {
     return out;
 }
 
+QString Transcript::parentFile() const {
+    if (!m_isAgent)
+        return {};
+    // <project>/<session id>/subagents/agent-x.jsonl -> <project>/<session id>.jsonl
+    QDir sessionDir = QFileInfo(m_file).dir();  // subagents
+    sessionDir.cdUp();                           // <session id>
+    return QFileInfo(sessionDir.absolutePath()).absolutePath() + "/" + sessionDir.dirName() + ".jsonl";
+}
+
 void Transcript::load(const QString &file) {
     const QString oldCwd = m_cwd, oldTitle = m_title;
     const QStringList oldTouched = m_touched;
@@ -355,6 +364,9 @@ void Transcript::load(const QString &file) {
     m_offset = 0;
     m_file = file;
     m_sessionId = file.isEmpty() ? QString() : QFileInfo(file).completeBaseName();
+    // A helper agent's own log lives in <session>/subagents/ and every line
+    // in it is marked as a side chat, so those lines must be shown here.
+    m_isAgent = file.contains(QStringLiteral("/subagents/"));
     if (!file.isEmpty()) {
         // While bulk-loading, rows are added silently; the reset tells views.
         m_bulk = true;
@@ -447,7 +459,7 @@ void Transcript::consumeLine(const QByteArray &line) {
     }
     if (type != "user" && type != "assistant")
         return;
-    if (obj.value("isSidechain").toBool() || obj.value("isMeta").toBool())
+    if ((obj.value("isSidechain").toBool() && !m_isAgent) || obj.value("isMeta").toBool())
         return;
 
     const QString cwd = obj.value("cwd").toString();

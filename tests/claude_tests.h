@@ -2,6 +2,9 @@
 
 #include <QDir>
 #include <QFile>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
 #include <QSignalSpy>
 #include <QTemporaryDir>
 #include <QtTest>
@@ -172,6 +175,51 @@ private slots:
         // Unrelated tools do not disturb the work log.
         t.consumeLine(workTool("h1", "Bash", R"({"command":"ls"})").trimmed());
         QCOMPARE(work.count(), 4);
+    }
+
+    void helperAgentsNestUnderTheirChat() {
+        QTemporaryDir dir;
+        const QString project = dir.path() + "/-work-demo";
+        QDir().mkpath(project + "/main-1/subagents");
+        writeFile(project + "/main-1.jsonl", userLine("build it") + "\n");
+
+        // A helper agent: every line is a side chat, plus a small meta file.
+        auto line = [](const QString &type, const QJsonValue &content) {
+            QJsonObject o{{"type", type}, {"isSidechain", true}, {"uuid", type + "-1"},
+                          {"timestamp", "2026-01-02T03:04:05.000Z"}, {"cwd", "/work/demo"},
+                          {"message", QJsonObject{{"role", type}, {"content", content}}}};
+            return QJsonDocument(o).toJson(QJsonDocument::Compact) + "\n";
+        };
+        writeFile(project + "/main-1/subagents/agent-x1.jsonl",
+                  line("user", QString("Write the parser")) +
+                  line("assistant", QJsonArray{QJsonObject{{"type", "text"}, {"text", QString("Parser done.")}}}));
+        writeFile(project + "/main-1/subagents/agent-x1.meta.json",
+                  QJsonDocument(QJsonObject{{"description", "Parser for the logs"}, {"model", "sonnet"},
+                                            {"finished", true}}).toJson());
+
+        Sessions sessions(dir.path());
+        QCOMPARE(sessions.sessions().size(), 1);  // the helper is not a chat of its own
+        const QVariantList agents = sessions.sessions().first().toMap().value("agents").toList();
+        QCOMPARE(agents.size(), 1);
+        const QVariantMap agent = agents.first().toMap();
+        QCOMPARE(agent.value("id").toString(), QString("x1"));
+        QCOMPARE(agent.value("title").toString(), QString("Parser for the logs"));
+        QCOMPARE(agent.value("model").toString(), QString("sonnet"));
+        QVERIFY(agent.value("finished").toBool());
+        QVERIFY(!agent.value("live").toBool());
+
+        // Opening the helper's own log shows its lines, though they are side chats.
+        Transcript t;
+        t.load(agent.value("file").toString());
+        QVERIFY(t.isAgent());
+        QCOMPARE(t.rowCount(), 2);
+        QCOMPARE(t.get(1).value("text").toString(), QString("Parser done."));
+        QCOMPARE(QFileInfo(t.parentFile()).canonicalFilePath(), QFileInfo(project + "/main-1.jsonl").canonicalFilePath());
+
+        // The main chat still hides side-chat lines.
+        t.load(project + "/main-1.jsonl");
+        QVERIFY(!t.isAgent());
+        QVERIFY(t.parentFile().isEmpty());
     }
 
     void sessionsListsProjects() {

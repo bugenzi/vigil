@@ -185,6 +185,7 @@ void Sessions::refresh() {
         kept.insert(path, info);
         QVariantMap map = info.map;
         map["live"] = now - mtime < 2 * 60 * 1000;
+        map["agents"] = agentsOf(fi, now);
         list << map;
     }
     // Dropping entries for deleted files keeps the cache bounded.
@@ -198,6 +199,46 @@ void Sessions::refresh() {
         m_error = error;
         emit changed();
     }
+}
+
+QVariantList Sessions::agentsOf(const QFileInfo &session, qint64 now) {
+    // Claude Code keeps a chat's helper agents beside it, in
+    // <project>/<session id>/subagents/agent-<id>.jsonl, each with a small
+    // .meta.json holding the task's description, model and whether it is done.
+    const QDir dir(session.absolutePath() + "/" + session.completeBaseName() + "/subagents");
+    if (!dir.exists())
+        return {};
+    QList<QFileInfo> logs = dir.entryInfoList({"agent-*.jsonl"}, QDir::Files);
+    // Oldest first, the order they were started in.
+    std::sort(logs.begin(), logs.end(), [](const QFileInfo &a, const QFileInfo &b) {
+        return a.birthTime().isValid() && b.birthTime().isValid() ? a.birthTime() < b.birthTime()
+                                                                  : a.lastModified() < b.lastModified();
+    });
+    QVariantList agents;
+    for (const QFileInfo &log : std::as_const(logs)) {
+        const QString base = log.completeBaseName();  // agent-<id>
+        QVariantMap meta;
+        QFile metaFile(log.absolutePath() + "/" + base + ".meta.json");
+        if (metaFile.open(QIODevice::ReadOnly))
+            meta = QJsonDocument::fromJson(metaFile.readAll()).object().toVariantMap();
+        const qint64 mtime = log.lastModified().toMSecsSinceEpoch();
+        const bool finished = meta.value("finished").toBool();
+        QString title = meta.value("description").toString().trimmed();
+        if (title.isEmpty())
+            title = tr("Helper agent");
+        agents << QVariantMap{
+            {"id", base.mid(6)},
+            {"file", log.absoluteFilePath()},
+            {"title", title},
+            {"agentType", meta.value("agentType").toString()},
+            {"model", meta.value("model").toString()},
+            {"finished", finished},
+            {"updatedMs", mtime},
+            // Still working: not marked done and written to recently.
+            {"live", !finished && now - mtime < 2 * 60 * 1000},
+        };
+    }
+    return agents;
 }
 
 QVariantMap Sessions::find(const QString &id) const {

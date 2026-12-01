@@ -15,6 +15,12 @@ class Transcript : public QAbstractListModel {
     Q_OBJECT
     Q_PROPERTY(QString file READ file NOTIFY loaded)
     Q_PROPERTY(QString sessionId READ sessionId NOTIFY loaded)
+    // True when the loaded log is a helper agent's (in <session>/subagents/).
+    // Its first "user" line is the task the main chat gave it, and it can't
+    // take messages: the CLI can't resume a helper agent.
+    Q_PROPERTY(bool isAgent READ isAgent NOTIFY loaded)
+    // For a helper agent: the main chat's log, so the UI can go back to it.
+    Q_PROPERTY(QString parentFile READ parentFile NOTIFY loaded)
     // The folder the chat runs in (newest "cwd" seen), or "".
     Q_PROPERTY(QString cwd READ cwd NOTIFY cwdChanged)
     Q_PROPERTY(QString title READ title NOTIFY titleChanged)
@@ -111,6 +117,8 @@ public:
 
     QString file() const { return m_file; }
     QString sessionId() const { return m_sessionId; }
+    bool isAgent() const { return m_isAgent; }
+    QString parentFile() const;
     QString cwd() const { return m_cwd; }
     QString title() const { return m_title; }
     QStringList touchedFiles() const { return m_touched; }
@@ -172,6 +180,7 @@ private:
     // True while load() reads the whole file, so rows are added with one
     // model reset instead of a signal per row.
     bool m_bulk = false;
+    bool m_isAgent = false;
     QFileSystemWatcher m_watcher;
     QTimer m_poll;
 };

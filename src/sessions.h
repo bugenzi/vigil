@@ -1,5 +1,6 @@
 #pragma once
 
+#include <QFileInfo>
 #include <QFileSystemWatcher>
 #include <QObject>
 #include <QTimer>
@@ -18,6 +19,10 @@ class Sessions : public QObject {
     //               (one line, at most 80 chars), else "Untitled chat"
     //   updatedMs   qint64 file modification time, ms since epoch
     //   live        bool, modified within the last 2 minutes
+    //   agents      the chat's helper agents (sub-agents), oldest first:
+    //               id, file (their own .jsonl), title (the task's
+    //               description), agentType, model, finished (bool),
+    //               updatedMs, live (not finished and written to recently)
     Q_PROPERTY(QVariantList sessions READ sessions NOTIFY changed)
     Q_PROPERTY(QString error READ error NOTIFY changed)
 
@@ -29,6 +34,9 @@ public:
     Q_INVOKABLE void refresh();
     // Returns the map for one id, or an empty map.
     Q_INVOKABLE QVariantMap find(const QString &id) const;
+    // A chat's helper agents, read from <id>/subagents beside its log;
+    // public for tests.
+    static QVariantList agentsOf(const QFileInfo &session, qint64 now);
 
 signals:
     void changed();

@@ -71,6 +71,13 @@ void Chat::setModel(const QString &model) {
     emit settingsChanged();
 }
 
+void Chat::setEffort(const QString &effort) {
+    if (effort == m_effort)
+        return;
+    m_effort = effort;
+    emit settingsChanged();
+}
+
 void Chat::setStatus(const QString &status) {
     if (status == m_status)
         return;
@@ -108,6 +115,8 @@ QStringList Chat::arguments(const QString &sessionId, const QString &text) const
         args << "--resume" << sessionId;
     if (!m_model.isEmpty())
         args << "--model" << m_model;
+    if (!m_effort.isEmpty())
+        args << "--effort" << m_effort;
     return args;
 }
 

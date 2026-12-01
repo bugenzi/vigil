@@ -19,6 +19,9 @@ class Chat : public QObject {
     Q_PROPERTY(QString permissionMode READ permissionMode WRITE setPermissionMode NOTIFY settingsChanged)
     // "" (Claude's default), "sonnet", "opus" or "haiku". Passed as --model.
     Q_PROPERTY(QString model READ model WRITE setModel NOTIFY settingsChanged)
+    // "" (Claude's default), "low", "medium", "high", "xhigh" or "max".
+    // Passed as --effort.
+    Q_PROPERTY(QString effort READ effort WRITE setEffort NOTIFY settingsChanged)
     // Absolute path of the claude executable, or "" when not found.
     Q_PROPERTY(QString claudePath READ claudePath CONSTANT)
     // Messages sent while Claude was busy, oldest first, waiting their turn.
@@ -36,6 +39,8 @@ public:
     void setPermissionMode(const QString &mode);
     QString model() const { return m_model; }
     void setModel(const QString &model);
+    QString effort() const { return m_effort; }
+    void setEffort(const QString &effort);
     QString claudePath() const { return m_claude; }
 
     // Finds claude on PATH, then in ~/.local/bin, ~/.claude/local, and mise's
@@ -86,6 +91,7 @@ private:
     QString m_claude, m_status, m_error;
     QString m_permissionMode = QStringLiteral("auto");
     QString m_model;
+    QString m_effort;
     QProcess m_process;
     QByteArray m_buffer;
     // Set by stop(), so a user-requested stop finishes quietly, not as an error.

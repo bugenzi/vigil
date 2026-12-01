@@ -67,6 +67,118 @@ QString displayDir(const QString &path, const QString &cwd) {
     return dir;
 }
 
+// The graph is recomputed from the rows on demand (see fileSummary). It is a
+// template because the Row type is private to Transcript.
+template <class Rows>
+QPair<QVariantList, QVariantList> buildGraph(const Rows &rows, const QList<int> &rowTurn, const QString &cwd) {
+    // Maps are collected first so counts can be filled in as calls pile up.
+    QList<QVariantMap> nodes;
+    QHash<QString, int> nodeAt;
+    struct Link {
+        QString from, to, action;
+        int count = 0;
+    };
+    QList<Link> links;
+    QHash<QString, int> linkAt;
+
+    const auto bump = [](QVariantMap &m, const char *key, int by = 1) { m[key] = m.value(key).toInt() + by; };
+
+    for (int i = 0; i < rows.size(); ++i) {
+        const auto &r = rows.at(i);
+        const int turn = i < rowTurn.size() ? rowTurn.at(i) : 0;
+        if (r.kind == "user") {
+            const QString id = QStringLiteral("turn:%1").arg(turn);
+            nodeAt.insert(id, int(nodes.size()));
+            nodes.append(QVariantMap{{"id", id},
+                                     {"kind", "turn"},
+                                     {"label", oneLine(r.text, 60)},
+                                     {"turn", turn},
+                                     {"path", QString()},
+                                     {"dir", QString()},
+                                     {"group", QString()},
+                                     {"reads", 0},
+                                     {"edits", 0},
+                                     {"created", false},
+                                     {"weight", 0},
+                                     {"row", i},
+                                     {"active", false},
+                                     {"timeMs", r.time.toMSecsSinceEpoch()}});
+            continue;
+        }
+        const bool isRead = r.tool == "Read";
+        if (r.kind != "tool" || r.filePath.isEmpty() || !(isRead || isFileEditTool(r.tool)))
+            continue;
+
+        const QString fileId = QStringLiteral("file:") + r.filePath;
+        int at = nodeAt.value(fileId, -1);
+        bool firstChange = false;
+        if (at < 0) {
+            at = int(nodes.size());
+            nodeAt.insert(fileId, at);
+            const QString dir = displayDir(r.filePath, cwd);
+            QString group;
+            for (const QString &part : dir.split('/', Qt::SkipEmptyParts)) {
+                group = part;
+                break;
+            }
+            nodes.append(QVariantMap{{"id", fileId},
+                                     {"kind", "file"},
+                                     {"label", QFileInfo(r.filePath).fileName()},
+                                     {"turn", 0},
+                                     {"path", r.filePath},
+                                     {"dir", dir},
+                                     {"group", group},
+                                     {"reads", 0},
+                                     {"edits", 0},
+                                     {"created", false},
+                                     {"weight", 0},
+                                     {"row", i},
+                                     {"active", false},
+                                     {"timeMs", 0}});
+        }
+        QVariantMap &f = nodes[at];
+        if (isRead) {
+            bump(f, "reads");
+        } else {
+            firstChange = f.value("edits").toInt() == 0;
+            bump(f, "edits");
+            if (firstChange && r.tool == "Write")
+                f["created"] = true;
+        }
+        f["row"] = i;
+        f["timeMs"] = r.time.toMSecsSinceEpoch();
+        if (!r.done)
+            f["active"] = true;
+
+        if (turn <= 0)
+            continue; // before the first prompt there is no turn to link from
+        const QString action = isRead ? "read" : (firstChange && r.tool == "Write") ? "create" : "edit";
+        const QString from = QStringLiteral("turn:%1").arg(turn);
+        const QString key = from + '|' + fileId + '|' + action;
+        int l = linkAt.value(key, -1);
+        if (l < 0) {
+            l = int(links.size());
+            linkAt.insert(key, l);
+            links.append(Link{from, fileId, action, 0});
+        }
+        ++links[l].count;
+    }
+
+    QVariantList linkOut;
+    for (const Link &l : links) {
+        linkOut << QVariantMap{{"from", l.from}, {"to", l.to}, {"action", l.action}, {"count", l.count}};
+        for (const QString &id : {l.from, l.to}) {
+            const int at = nodeAt.value(id, -1);
+            if (at >= 0)
+                bump(nodes[at], "weight");
+        }
+    }
+    QVariantList nodeOut;
+    for (const QVariantMap &n : nodes)
+        nodeOut << n;
+    return {nodeOut, linkOut};
+}
+
 } // namespace
 
 Transcript::Transcript(QObject *parent) : QAbstractListModel(parent) {
@@ -178,6 +290,27 @@ QVariantList Transcript::fileSummary() const {
     return out;
 }
 
+QVariantList Transcript::graphNodes() const {
+    return buildGraph(m_rows, m_rowTurn, m_cwd).first;
+}
+
+QVariantList Transcript::graphLinks() const {
+    return buildGraph(m_rows, m_rowTurn, m_cwd).second;
+}
+
+QVariantMap Transcript::usage() const {
+    // Defaults are filled here so every documented key is always present.
+    QVariantMap u = m_usage;
+    const QString model = u.value("model").toString();
+    u["model"] = model;
+    u["contextTokens"] = u.value("contextTokens").toInt();
+    u["outputTokens"] = u.value("outputTokens").toInt();
+    u["inputTokens"] = u.value("inputTokens").toInt();
+    u["contextLimit"] = model.contains("[1m]") ? 1000000 : 200000;
+    u["turns"] = int(m_turnRows.size());
+    return u;
+}
+
 QVariantList Transcript::fileEdits(const QString &path) const {
     QVariantList out;
     for (int i = 0; i < m_rows.size(); ++i) {
@@ -212,6 +345,10 @@ void Transcript::load(const QString &file) {
     m_touched.clear();
     m_todos.clear();
     m_lastReason.clear();
+    m_rowTurn.clear();
+    m_turnRows.clear();
+    m_usage.clear();
+    m_usageSeen.clear();
     m_cwd.clear();
     m_title.clear();
     m_partial.clear();
@@ -232,6 +369,7 @@ void Transcript::load(const QString &file) {
     }
     emit loaded();
     emit workChanged();
+    emit usageChanged();
     if (m_cwd != oldCwd) emit cwdChanged();
     if (m_title != oldTitle) emit titleChanged();
     if (m_touched != oldTouched) emit touchedFilesChanged();
@@ -276,6 +414,10 @@ void Transcript::consumeLine(const QByteArray &line) {
     const bool bulk = m_bulk;
 
     const auto addRow = [&](const Row &row) {
+        // A real prompt opens a turn; every row belongs to the turn it follows.
+        if (row.kind == "user")
+            m_turnRows.append(int(m_rows.size()));
+        m_rowTurn.append(int(m_turnRows.size()));
         if (bulk) {
             m_rows.append(row);
             return;
@@ -345,8 +487,13 @@ void Transcript::consumeLine(const QByteArray &line) {
             row.text = text;
         }
         addRow(row);
-        if (row.kind == "user")
+        if (row.kind == "user") {
             m_lastReason.clear(); // a new prompt starts a new turn
+            if (!bulk) {
+                emit workChanged();
+                emit usageChanged(); // the turn count changed
+            }
+        }
     };
 
     if (type == "user") {
@@ -367,7 +514,7 @@ void Transcript::consumeLine(const QByteArray &line) {
                 r.done = true;
                 if (!bulk) {
                     emit dataChanged(index(row), index(row));
-                    if (isFileEditTool(r.tool))
+                    if (isFileEditTool(r.tool) || r.tool == "Read")
                         emit workChanged();
                 }
             } else if (bt == "text") {
@@ -375,6 +522,29 @@ void Transcript::consumeLine(const QByteArray &line) {
             }
         }
         return;
+    }
+
+    // Assistant lines carry usage; a message split over several lines repeats
+    // it with the same id, so each id is counted once.
+    {
+        const QJsonObject msg = obj.value("message").toObject();
+        const QJsonObject use = msg.value("usage").toObject();
+        const QString id = msg.value("id").toString();
+        if (!use.isEmpty() && (id.isEmpty() || !m_usageSeen.contains(id))) {
+            if (!id.isEmpty())
+                m_usageSeen.insert(id);
+            const int in = use.value("input_tokens").toInt() + use.value("cache_read_input_tokens").toInt() +
+                           use.value("cache_creation_input_tokens").toInt();
+            const int out = use.value("output_tokens").toInt();
+            m_usage["contextTokens"] = in;
+            m_usage["inputTokens"] = m_usage.value("inputTokens").toInt() + in;
+            m_usage["outputTokens"] = m_usage.value("outputTokens").toInt() + out;
+            const QString model = msg.value("model").toString();
+            if (!model.isEmpty())
+                m_usage["model"] = model;
+            if (!bulk)
+                emit usageChanged();
+        }
     }
 
     // Assistant: one row per block, since a message may span several lines.
@@ -468,7 +638,7 @@ void Transcript::consumeLine(const QByteArray &line) {
             continue;
         }
         addRow(row);
-        if (!bulk && isFileEditTool(row.tool))
+        if (!bulk && (isFileEditTool(row.tool) || row.tool == "Read"))
             emit workChanged();
     }
 }

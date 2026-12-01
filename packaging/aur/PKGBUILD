@@ -14,7 +14,7 @@ optdepends=('neovim: open changed lines in the editor'
             'claude-code: send messages to Claude from Vigil')
 makedepends=('gcc' 'make')
 source=("$_name-$pkgver.tar.gz::$url/archive/refs/tags/v$pkgver.tar.gz")
-sha256sums=('SKIP')
+sha256sums=('6483c1a1f6c706a83656bbda88b2d371d87c0aec04bb0b63e8bcdcca94702f7d')
 
 build() {
   cd "$_name-$pkgver"

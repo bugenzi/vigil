@@ -119,7 +119,11 @@ Item {
         }
         Text {
             visible: line.total > 0
-            text: qsTr("This chat: %1 tokens").arg(line.human(line.total))
+            // The token total counts the same cached text again on every
+            // turn, so it reads as alarming and means little. How many
+            // times you've asked is what you can act on; the tokens stay
+            // in the tooltip for the curious.
+            text: qsTr("%n messages from you", "", line.usage.turns || 0)
             color: Style.dim
             font.family: Style.uiFont
             font.pixelSize: Style.small
@@ -127,8 +131,8 @@ Item {
             HoverHandler { id: totalHover }
             ToolTip.visible: totalHover.hovered
             ToolTip.delay: 300
-            ToolTip.text: qsTr("%1 tokens read and %2 written, over %n turns", "", line.usage.turns || 0)
-                          .arg(line.exact(line.usage.inputTokens || 0)).arg(line.exact(line.usage.outputTokens || 0))
+            ToolTip.text: qsTr("Claude wrote %1 tokens. It read %2, mostly the same saved context again each turn.")
+                          .arg(line.exact(line.usage.outputTokens || 0)).arg(line.exact(line.usage.inputTokens || 0))
         }
         Item { Layout.fillWidth: true }
         Text {

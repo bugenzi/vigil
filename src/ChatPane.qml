@@ -72,6 +72,68 @@ Rectangle {
     }
 
     // ---- Pictures and files to send with the next message.
+    // ---- Folding quiet steps. Commands, reads and searches change nothing,
+    // and long runs of them bury the reply; three or more in a row fold
+    // into one line. File edits always stay in view.
+    readonly property int foldAt: 3
+    property var openRuns: ({})
+    property int foldTick: 0  // bumped when a step's result arrives
+    Connections {
+        target: transcript
+        function onDataChanged() { pane.foldTick++ }
+        function onLoaded() { pane.openRuns = {} }
+    }
+    function toggleRun(start) {
+        const o = Object.assign({}, openRuns);
+        o[start] = !o[start];
+        openRuns = o;
+    }
+    function isQuiet(i) {
+        if (i < 0 || i >= transcript.count)
+            return false;
+        const r = transcript.get(i);
+        return r.kind === "tool" && !["Edit", "MultiEdit", "Write", "NotebookEdit"].includes(r.tool);
+    }
+    // The run of quiet steps row i belongs to: its first row, its length, a
+    // short summary and whether a step is still going. `count` and `tick`
+    // are only there so bindings update when rows arrive or finish.
+    function run(i, count, tick) {
+        if (!isQuiet(i))
+            return { start: i, length: 0, summary: "", working: false };
+        let start = i;
+        while (isQuiet(start - 1))
+            start--;
+        let end = i;
+        while (isQuiet(end + 1))
+            end++;
+        let commands = 0, reads = 0, searches = 0, other = 0, working = false;
+        for (let j = start; j <= end; ++j) {
+            const r = transcript.get(j);
+            if (!r.done)
+                working = true;
+            if (r.tool === "Bash")
+                commands++;
+            else if (r.tool === "Read")
+                reads++;
+            else if (r.tool === "Grep" || r.tool === "Glob")
+                searches++;
+            else
+                other++;
+        }
+        const parts = [];
+        if (commands)
+            parts.push(qsTr("%n commands", "", commands));
+        if (reads)
+            parts.push(qsTr("read %n files", "", reads));
+        if (searches)
+            parts.push(qsTr("%n searches", "", searches));
+        if (other)
+            parts.push(qsTr("%n other steps", "", other));
+        const length = end - start + 1;
+        return { start: start, length: length, working: working,
+                 summary: qsTr("%n steps", "", length) + ": " + parts.join(" · ") };
+    }
+
     // A helper agent's task, from the chat list, for the header.
     function agentTitle(file) {
         for (const s of sessions.sessions)
@@ -578,10 +640,58 @@ Rectangle {
                     required property var model
                     required property int index
                     width: ListView.view.width
-                    height: row.height
+                    // Runs of quiet steps fold into one line (see pane.run).
+                    readonly property var run: pane.run(index, transcript.count, pane.foldTick)
+                    readonly property bool folds: run.length >= pane.foldAt
+                    readonly property bool open: folds && !!pane.openRuns[run.start]
+                    readonly property bool showHeader: folds && run.start === index
+                    readonly property bool showRow: !folds || open
+                    height: (showHeader ? foldHeader.height + 4 : 0) + (showRow ? row.height : 0)
+
+                    // "▸ 6 steps: 4 commands · read 2 files", click to open.
+                    Rectangle {
+                        id: foldHeader
+                        visible: slot.showHeader
+                        x: Math.max(Style.pad, Math.round((slot.width - width) / 2))
+                        width: pane.columnWidth
+                        height: Style.buttonHeight + 4
+                        radius: Style.radiusSmall
+                        color: foldMouse.containsMouse ? Style.hover : "transparent"
+                        border.width: 1
+                        border.color: Style.hairline
+                        Row {
+                            anchors.verticalCenter: parent.verticalCenter
+                            x: 10
+                            spacing: 8
+                            BusyIndicator {
+                                visible: slot.run.working
+                                running: visible
+                                width: 16
+                                height: 16
+                                anchors.verticalCenter: parent.verticalCenter
+                            }
+                            Text {
+                                text: (slot.open ? "▾  " : "▸  ") + slot.run.summary
+                                color: Style.dim
+                                font.family: Style.uiFont
+                                font.pixelSize: Style.small
+                                font.letterSpacing: Style.letterSpacing
+                                anchors.verticalCenter: parent.verticalCenter
+                            }
+                        }
+                        MouseArea {
+                            id: foldMouse
+                            anchors.fill: parent
+                            hoverEnabled: true
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: pane.toggleRun(slot.run.start)
+                        }
+                    }
 
                     ChatRow {
                         id: row
+                        visible: slot.showRow
+                        y: slot.showHeader ? foldHeader.height + 4 : 0
                         x: Math.max(Style.pad, Math.round((slot.width - width) / 2))
                         width: pane.columnWidth
                         rowIndex: slot.index
@@ -613,30 +723,6 @@ Rectangle {
                       : qsTr("This chat has no messages yet.")
             }
 
-            // A small pill on the line above the box, half in the composer's
-            // top padding, so it covers as little of the chat as it can.
-            QuietButton {
-                id: jumpPill
-                anchors.horizontalCenter: parent.horizontalCenter
-                anchors.bottom: parent.bottom
-                anchors.bottomMargin: -Style.gap + 1
-                implicitHeight: Style.buttonHeight - 4
-                leftPadding: 12
-                rightPadding: 12
-                opacity: !list.atBottom && list.count > 0 ? 1 : 0
-                visible: opacity > 0
-                Behavior on opacity { NumberAnimation { duration: 150 } }
-                primary: true
-                compact: true
-                text: "↓ " + qsTr("Jump to latest")
-                background: Rectangle {
-                    radius: height / 2
-                    color: jumpPill.hovered ? Qt.lighter(theme.accent, 1.12) : theme.accent
-                    border.width: jumpPill.visualFocus ? 2 : 1
-                    border.color: jumpPill.visualFocus ? Style.text : Style.window
-                }
-                onClicked: list.toEnd()
-            }
         }
 
         // ---- Composer.
@@ -759,6 +845,18 @@ Rectangle {
                         text: qsTr("Send now")
                         onClicked: chat.sendQueued()
                     }
+                }
+
+                // Back to the newest message, in the composer rather than
+                // floating over the chat, so it never covers any text.
+                QuietButton {
+                    id: jumpPill
+                    visible: !list.atBottom && list.count > 0
+                    Layout.alignment: Qt.AlignHCenter
+                    primary: true
+                    compact: true
+                    text: "↓ " + qsTr("Jump to latest")
+                    onClicked: list.toEnd()
                 }
 
                 // Quick replies once Claude has answered: one click each,

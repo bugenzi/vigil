@@ -1,0 +1,36 @@
+#pragma once
+
+#include <QObject>
+
+// Hands work to the rest of the desktop: the editor, a terminal, the
+// clipboard. Nothing here waits for the program it starts.
+class Launcher : public QObject {
+    Q_OBJECT
+    Q_PROPERTY(QString editor READ editor CONSTANT)
+    Q_PROPERTY(QString error READ error NOTIFY errorChanged)
+
+public:
+    explicit Launcher(QObject *parent = nullptr);
+
+    // The editor picked with `omarchy default editor`, else nvim.
+    QString editor() const { return m_editor; }
+    QString error() const { return m_error; }
+
+    // Builds the command for opening `path` at `line`; public for tests.
+    static QStringList editorCommand(const QString &editor, const QString &path, int line);
+
+    // Opens the file in the editor, at `line` when it is above 0. Terminal
+    // editors (nvim, vim, helix) open in a new terminal in the file's folder.
+    Q_INVOKABLE bool openInEditor(const QString &path, int line = 0);
+    Q_INVOKABLE bool openTerminal(const QString &directory);
+    // Continues the chat in the real Claude Code CLI, in a terminal.
+    Q_INVOKABLE bool resumeInTerminal(const QString &sessionId, const QString &directory, const QString &claude);
+    Q_INVOKABLE void copy(const QString &text);
+
+signals:
+    void errorChanged();
+
+private:
+    bool start(const QStringList &command, const QString &directory);
+    QString m_editor, m_error;
+};

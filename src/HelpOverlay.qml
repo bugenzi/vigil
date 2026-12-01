@@ -1,0 +1,130 @@
+import QtQuick
+import QtQuick.Controls
+import QtQuick.Controls.Material
+import QtQuick.Layouts
+
+// Every shortcut on one calm page. `?` or Esc closes it.
+Popup {
+    id: help
+    parent: Overlay.overlay
+    anchors.centerIn: parent
+    width: Math.min(parent.width - 48, 620)
+    height: Math.min(parent.height - 48, content.implicitHeight + 2 * padding)
+    modal: true
+    focus: true
+    padding: 28
+    Material.theme: Material.Dark
+    Material.roundedScale: theme.radius
+    Overlay.modal: Rectangle { color: "#b0080a0c" }
+    closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutside
+
+    background: Rectangle {
+        color: Style.panel
+        radius: theme.radius
+        border.color: Style.line
+    }
+
+    readonly property var groups: [
+        { title: qsTr("Anywhere"), keys: [
+            ["?", qsTr("Show or hide this help")],
+            ["Ctrl+1", qsTr("Go to the chat")],
+            ["Ctrl+2", qsTr("Go to the changes")],
+            ["Tab", qsTr("Next pane")],
+            ["Ctrl+B", qsTr("Show or hide the chat list")],
+            ["Ctrl+K", qsTr("Search chats")],
+            ["Ctrl+L", qsTr("Write a message")],
+            ["Ctrl+R", qsTr("Refresh")],
+            ["Ctrl+=  Ctrl+−", qsTr("Bigger or smaller text")],
+            ["Esc", qsTr("Close, or leave a text box")],
+            ["Q", qsTr("Quit")]
+        ] },
+        { title: qsTr("Chat list"), keys: [
+            ["J  K", qsTr("Next or previous chat")]
+        ] },
+        { title: qsTr("Writing"), keys: [
+            ["Enter", qsTr("Send")],
+            ["Shift+Enter", qsTr("New line")],
+            ["Ctrl+Enter", qsTr("Commit, in the commit box")]
+        ] },
+        { title: qsTr("Changes"), keys: [
+            ["J  K", qsTr("Next or previous line")],
+            ["N  P", qsTr("Next or previous part")],
+            ["]  [", qsTr("Next or previous file")],
+            ["S", qsTr("Stage or unstage the file")],
+            ["E", qsTr("Open in editor")]
+        ] }
+    ]
+
+    Flickable {
+        anchors.fill: parent
+        contentHeight: content.implicitHeight
+        clip: true
+        boundsBehavior: Flickable.StopAtBounds
+
+        ColumnLayout {
+            id: content
+            width: parent.width
+            spacing: Style.gap
+
+            Text {
+                text: qsTr("Keyboard shortcuts")
+                color: Style.text
+                font.family: Style.uiFont
+                font.pixelSize: Style.title
+                font.weight: Font.DemiBold
+                font.letterSpacing: Style.letterSpacing
+            }
+
+            Repeater {
+                model: help.groups
+                delegate: ColumnLayout {
+                    required property var modelData
+                    Layout.fillWidth: true
+                    Layout.topMargin: 6
+                    spacing: 4
+                    Text {
+                        text: parent.modelData.title
+                        color: Style.dim
+                        font.family: Style.uiFont
+                        font.pixelSize: Style.small
+                        font.weight: Font.DemiBold
+                        font.letterSpacing: Style.letterSpacing
+                    }
+                    Repeater {
+                        model: parent.modelData.keys
+                        delegate: RowLayout {
+                            required property var modelData
+                            Layout.fillWidth: true
+                            spacing: Style.gap
+                            Item {
+                                Layout.preferredWidth: Style.base * 9
+                                Layout.preferredHeight: keyLabel.implicitHeight + 8
+                                Rectangle {
+                                    anchors.left: parent.left
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    width: keyLabel.implicitWidth + 16
+                                    height: keyLabel.implicitHeight + 6
+                                    radius: Math.min(4, theme.radius)
+                                    color: Style.raised
+                                    border.color: Style.line
+                                    Text {
+                                        id: keyLabel
+                                        anchors.centerIn: parent
+                                        text: modelData[0]
+                                        color: Style.text
+                                        font.family: Style.codeFont
+                                        font.pixelSize: Style.small
+                                    }
+                                }
+                            }
+                            BodyText {
+                                Layout.fillWidth: true
+                                text: modelData[1]
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

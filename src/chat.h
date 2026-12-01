@@ -1,0 +1,72 @@
+#pragma once
+
+#include <QObject>
+#include <QProcess>
+
+// Sends a message to Claude Code without a terminal by running
+// `claude -p --output-format stream-json --verbose [--resume <id>] ...` in
+// the chat's folder. Claude writes the turn into the session's .jsonl, which
+// Transcript is already following, so this class only tracks progress.
+class Chat : public QObject {
+    Q_OBJECT
+    Q_PROPERTY(bool running READ running NOTIFY runningChanged)
+    // Short live status: "Thinking…", "Editing main.cpp", "Running git status".
+    Q_PROPERTY(QString status READ status NOTIFY statusChanged)
+    Q_PROPERTY(QString error READ error NOTIFY errorChanged)
+    // "acceptEdits" (default) or "plan". Passed as --permission-mode.
+    Q_PROPERTY(QString permissionMode READ permissionMode WRITE setPermissionMode NOTIFY settingsChanged)
+    // "" (Claude's default), "sonnet", "opus" or "haiku". Passed as --model.
+    Q_PROPERTY(QString model READ model WRITE setModel NOTIFY settingsChanged)
+    // Absolute path of the claude executable, or "" when not found.
+    Q_PROPERTY(QString claudePath READ claudePath CONSTANT)
+
+public:
+    // `claude` overrides the executable (tests pass a fake script).
+    explicit Chat(QObject *parent = nullptr, const QString &claude = {});
+    ~Chat() override;
+
+    bool running() const;
+    QString status() const { return m_status; }
+    QString error() const { return m_error; }
+    QString permissionMode() const { return m_permissionMode; }
+    void setPermissionMode(const QString &mode);
+    QString model() const { return m_model; }
+    void setModel(const QString &model);
+    QString claudePath() const { return m_claude; }
+
+    // Finds claude on PATH, then in ~/.local/bin, ~/.claude/local, and mise's
+    // shims and installs, since apps started from the launcher may not get
+    // the shell's PATH.
+    static QString findClaude();
+    // Builds the argument list; public for tests.
+    QStringList arguments(const QString &sessionId, const QString &text) const;
+
+    // `sessionId` empty starts a new chat. Ignored (with error) if running.
+    Q_INVOKABLE void send(const QString &sessionId, const QString &cwd, const QString &text);
+    Q_INVOKABLE void stop();
+
+    // Handles one stream-json line; public for tests.
+    void consumeEvent(const QByteArray &line);
+
+signals:
+    void runningChanged();
+    void statusChanged();
+    void errorChanged();
+    void settingsChanged();
+    // Emitted with the session id from the stream's init event, so the UI
+    // can select a brand-new chat.
+    void sessionStarted(const QString &sessionId);
+    void finished(bool ok);
+
+private:
+    void setStatus(const QString &status);
+    void setError(const QString &error);
+
+    QString m_claude, m_status, m_error;
+    QString m_permissionMode = QStringLiteral("acceptEdits");
+    QString m_model;
+    QProcess m_process;
+    QByteArray m_buffer;
+    // Set by stop(), so a user-requested stop finishes quietly, not as an error.
+    bool m_stopping = false;
+};

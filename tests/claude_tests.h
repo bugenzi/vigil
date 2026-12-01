@@ -1,0 +1,270 @@
+#pragma once
+
+#include <QDir>
+#include <QFile>
+#include <QSignalSpy>
+#include <QTemporaryDir>
+#include <QtTest>
+
+#include "chat.h"
+#include "sessions.h"
+#include "transcript.h"
+
+// Everything here uses made-up chat content; real logs are never copied.
+class ClaudeTests : public QObject {
+    Q_OBJECT
+
+private slots:
+    void transcriptParsesLog() {
+        QTemporaryDir dir;
+        const QString file = dir.path() + "/abc-123.jsonl";
+        writeFile(file, sampleLog());
+
+        Transcript t;
+        QSignalSpy loaded(&t, &Transcript::loaded);
+        t.load(file);
+        QCOMPARE(loaded.count(), 1);
+        QCOMPARE(t.sessionId(), QString("abc-123"));
+        QCOMPARE(t.cwd(), QString("/work/demo"));
+        QCOMPARE(t.title(), QString("Fix the demo"));
+        QCOMPARE(t.touchedFiles(), (QStringList{"/work/demo/a.txt", "/work/demo/b.txt"}));
+
+        // user, thinking, assistant, Edit, Bash, Write, notice, user (the
+        // sidechain line, the meta line and the tool_result line add no rows).
+        QCOMPARE(t.rowCount(), 8);
+        QCOMPARE(t.get(0).value("kind").toString(), QString("user"));
+        QCOMPARE(t.get(0).value("text").toString(), QString("Please fix it"));
+        QCOMPARE(t.get(1).value("kind").toString(), QString("thinking"));
+        QCOMPARE(t.get(2).value("kind").toString(), QString("assistant"));
+        QCOMPARE(t.get(2).value("text").toString(), QString("On it."));
+
+        const QVariantMap edit = t.get(3);
+        QCOMPARE(edit.value("kind").toString(), QString("tool"));
+        QCOMPARE(edit.value("tool").toString(), QString("Edit"));
+        QCOMPARE(edit.value("filePath").toString(), QString("/work/demo/a.txt"));
+        QCOMPARE(edit.value("oldText").toString(), QString("old line"));
+        QCOMPARE(edit.value("newText").toString(), QString("new line"));
+        QVERIFY(edit.value("done").toBool());
+        QCOMPARE(edit.value("result").toString(), QString("File updated"));
+        QVERIFY(!edit.value("isError").toBool());
+
+        const QVariantMap bash = t.get(4);
+        QCOMPARE(bash.value("summary").toString(), QString("make test"));
+        QVERIFY(bash.value("done").toBool());
+        QVERIFY(bash.value("isError").toBool());
+        QCOMPARE(bash.value("result").toString(), QString("boom\nline two"));
+
+        QCOMPARE(t.get(5).value("newText").toString(), QString("hello"));
+        QCOMPARE(t.get(6).value("kind").toString(), QString("notice"));
+        QCOMPARE(t.get(6).value("text").toString(), QString("/compact"));
+        QCOMPARE(t.get(7).value("text").toString(), QString("Thanks"));
+        QVERIFY(t.get(0).value("time").toDateTime().isValid());
+        QVERIFY(t.get(99).isEmpty());
+    }
+
+    void transcriptFollowsAppends() {
+        QTemporaryDir dir;
+        const QString file = dir.path() + "/live.jsonl";
+        writeFile(file, userLine("one") + "\n");
+
+        Transcript t;
+        t.load(file);
+        QCOMPARE(t.rowCount(), 1);
+        QSignalSpy counts(&t, &Transcript::countChanged);
+
+        // A line written in two halves must not be parsed until it is whole.
+        const QByteArray second = userLine("two") + "\n";
+        appendFile(file, second.left(20));
+        QTest::qWait(700);
+        QCOMPARE(t.rowCount(), 1);
+        appendFile(file, second.mid(20) + userLine("three") + "\n");
+        QTRY_COMPARE(t.rowCount(), 3);
+        QVERIFY(counts.count() >= 1);
+        QCOMPARE(t.get(2).value("text").toString(), QString("three"));
+
+        // Shrinking the file reloads it.
+        writeFile(file, userLine("fresh") + "\n");
+        QTRY_COMPARE(t.rowCount(), 1);
+        QCOMPARE(t.get(0).value("text").toString(), QString("fresh"));
+    }
+
+    void sessionsListsProjects() {
+        QTemporaryDir dir;
+        QDir(dir.path()).mkpath("-work-demo");
+        QDir(dir.path()).mkpath("-work-other");
+        writeFile(dir.path() + "/-work-demo/s1.jsonl",
+                  "{\"type\":\"user\",\"cwd\":\"/work/demo\",\"message\":{\"role\":\"user\",\"content\":\"Hello there\"}}\n"
+                  "{\"type\":\"ai-title\",\"aiTitle\":\"Old title\"}\n"
+                  "{\"type\":\"ai-title\",\"aiTitle\":\"Newest title\"}\n");
+        writeFile(dir.path() + "/-work-other/s2.jsonl",
+                  "{\"type\":\"user\",\"cwd\":\"/work/other\",\"message\":{\"role\":\"user\","
+                  "\"content\":[{\"type\":\"text\",\"text\":\"<system-reminder>x</system-reminder>Add a feature\\nplease\"}]}}\n");
+        writeFile(dir.path() + "/-work-other/empty.jsonl", "");
+        QFile old(dir.path() + "/-work-demo/s1.jsonl");
+        QVERIFY(old.open(QIODevice::ReadWrite));
+        QVERIFY(old.setFileTime(QDateTime::currentDateTime().addSecs(-600), QFileDevice::FileModificationTime));
+        old.close();
+
+        Sessions s(dir.path());
+        QCOMPARE(s.sessions().size(), 3);
+        // The empty file and s2 were written at about the same time, so look
+        // each one up by id rather than by position.
+        const QVariantMap one = s.find("s1");
+        QCOMPARE(one.value("title").toString(), QString("Newest title"));
+        QCOMPARE(one.value("cwd").toString(), QString("/work/demo"));
+        QCOMPARE(one.value("project").toString(), QString("demo"));
+        QVERIFY(!one.value("live").toBool());
+        QCOMPARE(one.value("file").toString(), dir.path() + "/-work-demo/s1.jsonl");
+
+        const QVariantMap two = s.find("s2");
+        QCOMPARE(two.value("title").toString(), QString("Add a feature"));
+        QCOMPARE(two.value("project").toString(), QString("other"));
+        QVERIFY(two.value("live").toBool());
+
+        const QVariantMap empty = s.find("empty");
+        QCOMPARE(empty.value("title").toString(), QString("Untitled chat"));
+        QCOMPARE(empty.value("project").toString(), QString("-work-other"));
+
+        QCOMPARE(s.sessions().last().toMap().value("id").toString(), QString("s1"));
+        QVERIFY(s.find("nope").isEmpty());
+
+        // A new chat shows up and changed() fires; a refresh with no change does not.
+        QSignalSpy changed(&s, &Sessions::changed);
+        s.refresh();
+        QCOMPARE(changed.count(), 0);
+        writeFile(dir.path() + "/-work-demo/s3.jsonl", "{\"type\":\"ai-title\",\"aiTitle\":\"Third\"}\n");
+        s.refresh();
+        QCOMPARE(changed.count(), 1);
+        QCOMPARE(s.find("s3").value("title").toString(), QString("Third"));
+    }
+
+    void chatBuildsArguments() {
+        Chat chat(nullptr, "/bin/true");
+        QCOMPARE(chat.arguments("", "hi"),
+                 (QStringList{"-p", "hi", "--output-format", "stream-json", "--verbose",
+                              "--permission-mode", "acceptEdits"}));
+        chat.setPermissionMode("plan");
+        chat.setModel("opus");
+        QCOMPARE(chat.arguments("sid", "hi"),
+                 (QStringList{"-p", "hi", "--output-format", "stream-json", "--verbose",
+                              "--permission-mode", "plan", "--resume", "sid", "--model", "opus"}));
+    }
+
+    void chatConsumesEvents() {
+        Chat chat(nullptr, "/bin/true");
+        QSignalSpy started(&chat, &Chat::sessionStarted);
+        chat.consumeEvent(R"({"type":"system","subtype":"init","session_id":"sess-1"})");
+        QCOMPARE(started.count(), 1);
+        QCOMPARE(started.first().first().toString(), QString("sess-1"));
+
+        chat.consumeEvent(R"({"type":"assistant","message":{"content":[{"type":"tool_use","name":"Edit","input":{"file_path":"/x/main.cpp"}}]}})");
+        QCOMPARE(chat.status(), QString("Editing main.cpp"));
+        chat.consumeEvent(R"({"type":"assistant","message":{"content":[{"type":"tool_use","name":"Bash","input":{"command":"git status\nmore"}}]}})");
+        QCOMPARE(chat.status(), QString("Running git status"));
+        chat.consumeEvent(R"({"type":"assistant","message":{"content":[{"type":"tool_use","name":"Read","input":{"file_path":"/x/a.h"}}]}})");
+        QCOMPARE(chat.status(), QString("Reading a.h"));
+        chat.consumeEvent(R"({"type":"assistant","message":{"content":[{"type":"tool_use","name":"Grep","input":{"pattern":"foo"}}]}})");
+        QCOMPARE(chat.status(), QString("Searching for foo"));
+        chat.consumeEvent(R"({"type":"assistant","message":{"content":[{"type":"text","text":"hi"}]}})");
+        QCOMPARE(chat.status(), QString("Writing a reply…"));
+
+        chat.consumeEvent(R"({"type":"result","is_error":true,"result":"Bad things"})");
+        QCOMPARE(chat.error(), QString("Bad things"));
+    }
+
+    void chatSendRunsFakeClaude() {
+        QTemporaryDir dir;
+        const QString script = dir.path() + "/claude";
+        // Records its arguments and working directory, then speaks stream-json.
+        writeFile(script,
+                  "#!/bin/sh\n"
+                  "echo \"$@\" > \"" + dir.path().toUtf8() + "/args.txt\"\n"
+                  "pwd > \"" + dir.path().toUtf8() + "/pwd.txt\"\n"
+                  "echo '{\"type\":\"system\",\"subtype\":\"init\",\"session_id\":\"fake-1\"}'\n"
+                  "echo '{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"text\",\"text\":\"ok\"}]}}'\n"
+                  "echo '{\"type\":\"result\",\"is_error\":false,\"result\":\"done\"}'\n");
+        QFile(script).setPermissions(QFile::permissions(script) | QFileDevice::ExeOwner);
+
+        Chat chat(nullptr, script);
+        QSignalSpy started(&chat, &Chat::sessionStarted);
+        QSignalSpy finished(&chat, &Chat::finished);
+        chat.send("resume-me", dir.path(), "hello");
+        QVERIFY(chat.running());
+        QTRY_COMPARE(finished.count(), 1);
+        QVERIFY(finished.first().first().toBool());
+        QVERIFY(!chat.running());
+        QCOMPARE(chat.status(), QString());
+        QVERIFY(chat.error().isEmpty());
+        QCOMPARE(started.first().first().toString(), QString("fake-1"));
+        QVERIFY(readFile(dir.path() + "/args.txt").contains("--resume resume-me"));
+        QCOMPARE(QFileInfo(QString::fromUtf8(readFile(dir.path() + "/pwd.txt")).trimmed()).canonicalFilePath(),
+                 QFileInfo(dir.path()).canonicalFilePath());
+    }
+
+    void chatSendReportsFailure() {
+        QTemporaryDir dir;
+        const QString script = dir.path() + "/claude";
+        writeFile(script, "#!/bin/sh\necho 'it broke' >&2\nexit 3\n");
+        QFile(script).setPermissions(QFile::permissions(script) | QFileDevice::ExeOwner);
+
+        Chat chat(nullptr, script);
+        QSignalSpy finished(&chat, &Chat::finished);
+        chat.send("", dir.path(), "hello");
+        QTRY_COMPARE(finished.count(), 1);
+        QVERIFY(!finished.first().first().toBool());
+        QCOMPARE(chat.error(), QString("it broke"));
+
+        // A folder that is gone is an error, not a crash.
+        chat.send("", dir.path() + "/missing", "hello");
+        QVERIFY(!chat.running());
+        QVERIFY(!chat.error().isEmpty());
+
+        Chat none(nullptr, "/nonexistent/claude");
+        QSignalSpy noneFinished(&none, &Chat::finished);
+        none.send("", dir.path(), "hello");
+        QTRY_COMPARE(noneFinished.count(), 1);
+        QVERIFY(!none.error().isEmpty());
+    }
+
+private:
+    static void writeFile(const QString &path, const QByteArray &contents) {
+        QFile file(path);
+        QVERIFY(file.open(QIODevice::WriteOnly | QIODevice::Truncate));
+        file.write(contents);
+    }
+    static void appendFile(const QString &path, const QByteArray &contents) {
+        QFile file(path);
+        QVERIFY(file.open(QIODevice::WriteOnly | QIODevice::Append));
+        file.write(contents);
+    }
+    static QByteArray readFile(const QString &path) {
+        QFile file(path);
+        return file.open(QIODevice::ReadOnly) ? file.readAll() : QByteArray();
+    }
+    static QByteArray userLine(const QString &text) {
+        return "{\"type\":\"user\",\"uuid\":\"u-" + text.toUtf8() +
+               "\",\"timestamp\":\"2026-01-02T03:04:05.000Z\",\"cwd\":\"/work/demo\","
+               "\"message\":{\"role\":\"user\",\"content\":\"" + text.toUtf8() + "\"}}";
+    }
+    static QByteArray sampleLog() {
+        const char *common = "\"timestamp\":\"2026-01-02T03:04:05.000Z\",\"cwd\":\"/work/demo\",\"sessionId\":\"abc-123\"";
+        QByteArray log;
+        const auto add = [&](const QByteArray &body) { log += "{" + body + "," + common + "}\n"; };
+        add(R"("type":"file-history-snapshot")");
+        add(R"("type":"user","uuid":"u1","message":{"role":"user","content":"<system-reminder>secret</system-reminder>Please fix it"})");
+        add(R"("type":"assistant","uuid":"a1","message":{"id":"m1","content":[{"type":"thinking","thinking":"hmm"}]})");
+        add(R"("type":"assistant","uuid":"a2","message":{"id":"m1","content":[{"type":"text","text":"On it."}]})");
+        add(R"("type":"assistant","uuid":"a3","message":{"id":"m1","content":[{"type":"tool_use","id":"t1","name":"Edit","input":{"file_path":"/work/demo/a.txt","old_string":"old line","new_string":"new line"}}]})");
+        add(R"("type":"user","uuid":"u2","message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"t1","content":"File updated"}]})");
+        add(R"("type":"assistant","uuid":"a4","message":{"id":"m2","content":[{"type":"tool_use","id":"t2","name":"Bash","input":{"command":"make test\nmore","description":"Run tests"}}]})");
+        add(R"("type":"user","uuid":"u3","message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"t2","is_error":true,"content":[{"type":"text","text":"boom"},{"type":"text","text":"line two"}]}]})");
+        add(R"("type":"assistant","uuid":"a5","isSidechain":true,"message":{"id":"m3","content":[{"type":"text","text":"sub-agent chatter"}]})");
+        add(R"("type":"user","uuid":"u4","isMeta":true,"message":{"role":"user","content":"meta text"})");
+        add(R"("type":"assistant","uuid":"a6","message":{"id":"m4","content":[{"type":"tool_use","id":"t3","name":"Write","input":{"file_path":"/work/demo/b.txt","content":"hello"}}]})");
+        add(R"("type":"user","uuid":"u5","message":{"role":"user","content":"<command-name>/compact</command-name><command-args></command-args>"})");
+        add(R"("type":"user","uuid":"u6","message":{"role":"user","content":"<local-command-stdout>ignored</local-command-stdout>"})");
+        add(R"("type":"user","uuid":"u7","message":{"role":"user","content":"Thanks"})");
+        add(R"("type":"ai-title","aiTitle":"Fix the demo")");
+        return log;
+    }
+};

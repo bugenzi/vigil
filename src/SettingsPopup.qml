@@ -1,0 +1,107 @@
+import QtQuick
+import QtQuick.Controls
+import QtQuick.Controls.Material
+import QtQuick.Layouts
+
+// Reading settings: text size, font, and line wrapping in diffs.
+Popup {
+    id: popup
+    parent: Overlay.overlay
+    anchors.centerIn: parent
+    width: Math.min(parent.width - 48, 460)
+    modal: true
+    focus: true
+    padding: 24
+    Material.theme: Material.Dark
+    Material.roundedScale: theme.radius
+    Overlay.modal: Rectangle { color: "#b0080a0c" }
+    closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutside
+
+    background: Rectangle {
+        color: Style.panel
+        radius: theme.radius
+        border.color: Style.line
+    }
+
+    contentItem: ColumnLayout {
+        spacing: Style.gap
+
+        Text {
+            text: qsTr("Reading")
+            color: Style.text
+            font.family: Style.uiFont
+            font.pixelSize: Style.title
+            font.weight: Font.DemiBold
+            font.letterSpacing: Style.letterSpacing
+        }
+
+        RowLayout {
+            Layout.fillWidth: true
+            spacing: Style.gap
+            BodyText {
+                Layout.fillWidth: true
+                text: qsTr("Text size")
+            }
+            QuietButton {
+                text: qsTr("A−")
+                enabled: Style.base > 13
+                onClicked: Style.shrink()
+            }
+            Text {
+                Layout.preferredWidth: Style.base * 2.5
+                horizontalAlignment: Text.AlignHCenter
+                text: Style.base
+                color: Style.text
+                font.family: Style.uiFont
+                font.pixelSize: Style.base
+            }
+            QuietButton {
+                text: qsTr("A+")
+                enabled: Style.base < 24
+                onClicked: Style.grow()
+            }
+        }
+
+        BodyText {
+            Layout.fillWidth: true
+            text: qsTr("Font")
+        }
+        RowLayout {
+            Layout.fillWidth: true
+            spacing: 8
+            QuietButton {
+                Layout.fillWidth: true
+                text: Style.readingFont
+                font.family: Style.readingFont
+                primary: !Style.settings.codeFontEverywhere
+                onClicked: Style.settings.codeFontEverywhere = false
+            }
+            QuietButton {
+                Layout.fillWidth: true
+                text: qsTr("Code font")
+                primary: Style.settings.codeFontEverywhere
+                onClicked: Style.settings.codeFontEverywhere = true
+            }
+        }
+
+        CheckBox {
+            Layout.fillWidth: true
+            text: qsTr("Wrap long lines in changes")
+            checked: Style.settings.wrapDiff
+            onToggled: Style.settings.wrapDiff = checked
+        }
+
+        BodyText {
+            Layout.fillWidth: true
+            color: Style.dim
+            font.pixelSize: Style.small
+            text: qsTr("Tip: Ctrl+= and Ctrl+− change the text size anywhere.")
+        }
+
+        QuietButton {
+            Layout.alignment: Qt.AlignRight
+            text: qsTr("Done")
+            onClicked: popup.close()
+        }
+    }
+}

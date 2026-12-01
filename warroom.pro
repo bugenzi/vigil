@@ -1,0 +1,26 @@
+QT += core gui qml quick quickcontrols2
+
+CONFIG += c++17 release
+TARGET = warroom
+TEMPLATE = app
+
+HEADERS += \
+    src/chat.h \
+    src/launcher.h \
+    src/repo.h \
+    src/sessions.h \
+    src/theme.h \
+    src/transcript.h \
+    src/translator.h
+
+SOURCES += \
+    src/main.cpp \
+    src/chat.cpp \
+    src/launcher.cpp \
+    src/repo.cpp \
+    src/sessions.cpp \
+    src/theme.cpp \
+    src/transcript.cpp \
+    src/translator.cpp
+
+RESOURCES += src/resources.qrc

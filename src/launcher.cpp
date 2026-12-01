@@ -1,0 +1,84 @@
+#include "launcher.h"
+
+#include <QClipboard>
+#include <QDir>
+#include <QFile>
+#include <QFileInfo>
+#include <QGuiApplication>
+#include <QProcess>
+#include <QStandardPaths>
+
+namespace {
+bool isTerminalEditor(const QString &editor) {
+    static const QStringList terminal{"nvim", "vim", "vi", "hx", "helix", "nano", "micro"};
+    return terminal.contains(QFileInfo(editor).fileName());
+}
+}
+
+Launcher::Launcher(QObject *parent) : QObject(parent) {
+    QFile file(QDir::homePath() + "/.local/state/omarchy/defaults/editor");
+    if (file.open(QIODevice::ReadOnly))
+        m_editor = QString::fromUtf8(file.readLine()).trimmed();
+    if (m_editor == "sublime_text")
+        m_editor = "subl";
+    if (m_editor.isEmpty() || QStandardPaths::findExecutable(m_editor).isEmpty())
+        m_editor = "nvim";
+}
+
+QStringList Launcher::editorCommand(const QString &editor, const QString &path, int line) {
+    const QString name = QFileInfo(editor).fileName();
+    if (isTerminalEditor(editor)) {
+        QStringList command{"xdg-terminal-exec", "--app-id=org.omarchy." + name, "-e", editor};
+        if (line > 0 && name != "hx" && name != "helix")
+            command << QString("+%1").arg(line);
+        command << (line > 0 && (name == "hx" || name == "helix") ? QString("%1:%2").arg(path).arg(line) : path);
+        return command;
+    }
+    // GUI editors take path:line; VS Code and Cursor need -g to read it.
+    if (line > 0 && (name == "code" || name == "cursor"))
+        return {editor, "-g", QString("%1:%2").arg(path).arg(line)};
+    if (line > 0 && (name == "zed" || name == "subl"))
+        return {editor, QString("%1:%2").arg(path).arg(line)};
+    return {editor, path};
+}
+
+bool Launcher::start(const QStringList &command, const QString &directory) {
+    // uwsm-app puts the program in its own systemd scope, like Omarchy's own
+    // launchers, so it outlives War Room.
+    if (command.isEmpty() || QStandardPaths::findExecutable(command.first()).isEmpty()) {
+        m_error = tr("Could not find %1.").arg(command.value(0));
+        emit errorChanged();
+        return false;
+    }
+    QStringList full = command;
+    QString program = full.takeFirst();
+    if (!QStandardPaths::findExecutable("uwsm-app").isEmpty()) {
+        full.prepend(program);
+        full.prepend("--");
+        program = "uwsm-app";
+    }
+    const bool ok = QProcess::startDetached(program, full, directory);
+    m_error = ok ? QString() : tr("Could not start %1.").arg(command.first());
+    emit errorChanged();
+    return ok;
+}
+
+bool Launcher::openInEditor(const QString &path, int line) {
+    const QStringList command = editorCommand(m_editor, path, line);
+    return start(command, QFileInfo(path).absolutePath());
+}
+
+bool Launcher::openTerminal(const QString &directory) {
+    return start({"xdg-terminal-exec", "--dir=" + directory}, directory);
+}
+
+bool Launcher::resumeInTerminal(const QString &sessionId, const QString &directory, const QString &claude) {
+    QStringList command{"xdg-terminal-exec", "--dir=" + directory, "-e", claude.isEmpty() ? "claude" : claude};
+    if (!sessionId.isEmpty())
+        command << "--resume" << sessionId;
+    return start(command, directory);
+}
+
+void Launcher::copy(const QString &text) {
+    QGuiApplication::clipboard()->setText(text);
+}

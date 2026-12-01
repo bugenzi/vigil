@@ -1,0 +1,26 @@
+<RCC>
+    <qresource prefix="/">
+        <file alias="qmldir">qmldir</file>
+        <file alias="BodyText.qml">BodyText.qml</file>
+        <file alias="ChangesPane.qml">ChangesPane.qml</file>
+        <file alias="ChatPane.qml">ChatPane.qml</file>
+        <file alias="ChatRow.qml">ChatRow.qml</file>
+        <file alias="DiffLine.qml">DiffLine.qml</file>
+        <file alias="DiffView.qml">DiffView.qml</file>
+        <file alias="HelpOverlay.qml">HelpOverlay.qml</file>
+        <file alias="Main.qml">Main.qml</file>
+        <file alias="MiniDiff.qml">MiniDiff.qml</file>
+        <file alias="NoticeBanner.qml">NoticeBanner.qml</file>
+        <file alias="OptionPicker.qml">OptionPicker.qml</file>
+        <file alias="PathCrumbs.qml">PathCrumbs.qml</file>
+        <file alias="QuietButton.qml">QuietButton.qml</file>
+        <file alias="SegmentedSwitch.qml">SegmentedSwitch.qml</file>
+        <file alias="SessionSidebar.qml">SessionSidebar.qml</file>
+        <file alias="SettingsPopup.qml">SettingsPopup.qml</file>
+        <file alias="SpeakerLabel.qml">SpeakerLabel.qml</file>
+        <file alias="Style.qml">Style.qml</file>
+        <file alias="TagLabel.qml">TagLabel.qml</file>
+        <file alias="ToolCard.qml">ToolCard.qml</file>
+        <file alias="i18n/en.json">i18n/en.json</file>
+    </qresource>
+</RCC>

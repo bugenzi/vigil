@@ -1,0 +1,191 @@
+#include "chat.h"
+
+#include <QDir>
+#include <QFileInfo>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QStandardPaths>
+#include <QTimer>
+
+Chat::Chat(QObject *parent, const QString &claude)
+    : QObject(parent), m_claude(claude.isEmpty() ? findClaude() : claude) {
+    connect(&m_process, &QProcess::readyReadStandardOutput, this, [this] {
+        m_buffer += m_process.readAllStandardOutput();
+        int start = 0;
+        for (int nl; (nl = m_buffer.indexOf('\n', start)) >= 0; start = nl + 1)
+            consumeEvent(m_buffer.mid(start, nl - start));
+        m_buffer.remove(0, start);
+    });
+    connect(&m_process, &QProcess::errorOccurred, this, [this](QProcess::ProcessError e) {
+        // Only a failed start needs handling here; crashes arrive via finished().
+        if (e == QProcess::FailedToStart) {
+            setError(tr("Claude Code could not be started."));
+            setStatus({});
+            emit runningChanged();
+            emit finished(false);
+        }
+    });
+    connect(&m_process, &QProcess::finished, this, [this](int code, QProcess::ExitStatus status) {
+        if (!m_buffer.trimmed().isEmpty())
+            consumeEvent(m_buffer);
+        m_buffer.clear();
+        const bool stopped = m_stopping;
+        const bool ok = status == QProcess::NormalExit && code == 0 && m_error.isEmpty() && !stopped;
+        if (!ok && m_error.isEmpty() && !stopped) {
+            const QString err = QString::fromUtf8(m_process.readAllStandardError()).trimmed();
+            setError(err.isEmpty() ? tr("Claude Code stopped unexpectedly.") : err.right(400));
+        }
+        setStatus({});
+        emit runningChanged();
+        emit finished(ok);
+    });
+}
+
+Chat::~Chat() {
+    if (m_process.state() != QProcess::NotRunning) {
+        m_process.disconnect(this);
+        m_process.kill();
+        m_process.waitForFinished(1000);
+    }
+}
+
+bool Chat::running() const { return m_process.state() != QProcess::NotRunning; }
+
+void Chat::setPermissionMode(const QString &mode) {
+    if (mode == m_permissionMode)
+        return;
+    m_permissionMode = mode;
+    emit settingsChanged();
+}
+
+void Chat::setModel(const QString &model) {
+    if (model == m_model)
+        return;
+    m_model = model;
+    emit settingsChanged();
+}
+
+void Chat::setStatus(const QString &status) {
+    if (status == m_status)
+        return;
+    m_status = status;
+    emit statusChanged();
+}
+
+void Chat::setError(const QString &error) {
+    if (error == m_error)
+        return;
+    m_error = error;
+    emit errorChanged();
+}
+
+QString Chat::findClaude() {
+    const QString onPath = QStandardPaths::findExecutable("claude");
+    if (!onPath.isEmpty())
+        return onPath;
+    const QString home = QDir::homePath();
+    const QStringList candidates = {home + "/.local/bin/claude", home + "/.claude/local/claude",
+                                    home + "/.local/share/mise/shims/claude",
+                                    home + "/.local/share/mise/installs/claude/latest/claude"};
+    for (const QString &c : candidates) {
+        const QFileInfo fi(c);
+        if (fi.isFile() && fi.isExecutable())
+            return c;
+    }
+    return {};
+}
+
+QStringList Chat::arguments(const QString &sessionId, const QString &text) const {
+    QStringList args = {"-p", text, "--output-format", "stream-json", "--verbose",
+                        "--permission-mode", m_permissionMode};
+    if (!sessionId.isEmpty())
+        args << "--resume" << sessionId;
+    if (!m_model.isEmpty())
+        args << "--model" << m_model;
+    return args;
+}
+
+void Chat::send(const QString &sessionId, const QString &cwd, const QString &text) {
+    if (running()) {
+        setError(tr("Claude is still replying. Wait or stop it first."));
+        return;
+    }
+    setError({});
+    if (m_claude.isEmpty()) {
+        setError(tr("Claude Code was not found. Install it, then restart War Room."));
+        return;
+    }
+    if (cwd.isEmpty() || !QFileInfo(cwd).isDir()) {
+        setError(tr("This chat's folder no longer exists."));
+        return;
+    }
+    m_buffer.clear();
+    m_stopping = false;
+    m_process.setWorkingDirectory(cwd);
+    m_process.start(m_claude, arguments(sessionId, text));
+    // Claude waits on stdin when it is a pipe, so close it right away.
+    m_process.closeWriteChannel();
+    setStatus(tr("Thinking…"));
+    emit runningChanged();
+}
+
+void Chat::stop() {
+    if (!running())
+        return;
+    m_stopping = true;
+    m_process.terminate();
+    QTimer::singleShot(2000, &m_process, [this] {
+        if (m_process.state() != QProcess::NotRunning)
+            m_process.kill();
+    });
+}
+
+void Chat::consumeEvent(const QByteArray &line) {
+    if (line.trimmed().isEmpty())
+        return;
+    const QJsonObject obj = QJsonDocument::fromJson(line).object();
+    const QString type = obj.value("type").toString();
+
+    if (type == "system") {
+        if (obj.value("subtype").toString() == "init" && !obj.value("session_id").toString().isEmpty())
+            emit sessionStarted(obj.value("session_id").toString());
+    } else if (type == "assistant") {
+        const QJsonArray blocks = obj.value("message").toObject().value("content").toArray();
+        for (const QJsonValue &v : blocks) {
+            const QJsonObject b = v.toObject();
+            const QString bt = b.value("type").toString();
+            if (bt == "text") {
+                setStatus(tr("Writing a reply…"));
+            } else if (bt == "thinking") {
+                setStatus(tr("Thinking…"));
+            } else if (bt == "tool_use") {
+                const QString name = b.value("name").toString();
+                const QJsonObject in = b.value("input").toObject();
+                const QString path = in.value("file_path").toString().isEmpty()
+                                         ? in.value("notebook_path").toString()
+                                         : in.value("file_path").toString();
+                const QString file = QFileInfo(path).fileName();
+                if (name == "Edit" || name == "Write" || name == "MultiEdit" || name == "NotebookEdit") {
+                    setStatus(tr("Editing %1").arg(file));
+                } else if (name == "Bash") {
+                    QString cmd = in.value("command").toString().trimmed().section('\n', 0, 0);
+                    if (cmd.size() > 60)
+                        cmd = cmd.left(59) + QStringLiteral("…");
+                    setStatus(tr("Running %1").arg(cmd));
+                } else if (name == "Read") {
+                    setStatus(tr("Reading %1").arg(file));
+                } else if (name == "Grep" || name == "Glob") {
+                    setStatus(tr("Searching for %1").arg(in.value("pattern").toString()));
+                } else {
+                    setStatus(tr("Using %1").arg(name));
+                }
+            }
+        }
+    } else if (type == "result") {
+        if (obj.value("is_error").toBool()) {
+            const QString msg = obj.value("result").toString().trimmed();
+            setError(msg.isEmpty() ? tr("Claude Code reported an error.") : msg.left(400));
+        }
+    }
+}

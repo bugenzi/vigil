@@ -1,0 +1,24 @@
+pkgname=warroom
+pkgver=0.1.0
+pkgrel=1
+pkgdesc='Claude Code chats beside the git diff they produce'
+arch=('x86_64' 'aarch64')
+license=('MIT')
+depends=('qt6-base' 'qt6-declarative' 'qt6-wayland' 'git')
+optdepends=('neovim: open changed lines in the editor')
+makedepends=('gcc' 'make')
+source=()
+sha256sums=()
+
+build() {
+  cd "$startdir/.."
+  ./bin/build
+}
+
+package() {
+  cd "$startdir/.."
+  install -Dm755 build/warroom "$pkgdir/usr/bin/warroom"
+  install -Dm644 LICENSE "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
+  install -Dm644 "$startdir/warroom.svg" "$pkgdir/usr/share/icons/hicolor/scalable/apps/warroom.svg"
+  install -Dm644 "$startdir/warroom.desktop" "$pkgdir/usr/share/applications/warroom.desktop"
+}

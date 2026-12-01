@@ -1,0 +1,407 @@
+import QtQuick
+import QtQuick.Controls
+import QtQuick.Controls.Material
+import QtQuick.Layouts
+
+// War Room: Claude Code chats on the left, the open chat in the middle, and
+// the git changes it made on the right. This file holds the layout, the
+// window-wide state, and every keyboard shortcut.
+ApplicationWindow {
+    id: win
+    width: 1280
+    height: 760
+    minimumWidth: 800
+    minimumHeight: 520
+    visible: true
+    title: transcript.title ? qsTr("%1 — War Room").arg(transcript.title) : qsTr("War Room")
+    color: Style.window
+
+    Material.theme: Material.Dark
+    Material.accent: theme.accent
+    Material.background: Style.panel
+    Material.foreground: Style.text
+    Material.roundedScale: theme.radius
+
+    font.family: Style.uiFont
+    font.pixelSize: Style.base
+    font.letterSpacing: Style.letterSpacing
+
+    // Too narrow for chat and changes side by side: show one at a time.
+    readonly property bool narrow: width < 1100
+    // "chat" or "changes": which one shows in narrow mode, and which one
+    // Tab and Ctrl+1/2 last moved to.
+    property string view: "chat"
+    property bool sidebarOpen: Style.settings.sidebarOpen
+
+    // The folder the open chat runs in. It stays put after "New chat", so a
+    // new chat starts in the same project.
+    property string folder: ""
+    // Session id we are waiting to appear after starting a new chat.
+    property string pendingSession: ""
+    property bool startPicked: false
+
+    // True while the user types into a field, so single-letter shortcuts
+    // don't steal their keys.
+    readonly property bool typing: activeFocusItem !== null && activeFocusItem.cursorPosition !== undefined
+                                   && activeFocusItem.readOnly !== true
+    readonly property bool overlayOpen: help.opened || settingsPopup.opened
+
+    Binding {
+        target: repo
+        property: "path"
+        value: win.folder
+    }
+
+    Connections {
+        target: transcript
+        function onCwdChanged() {
+            if (transcript.cwd)
+                win.folder = transcript.cwd;
+        }
+    }
+
+    Connections {
+        target: sessions
+        function onChanged() {
+            win.pickStartChat();
+            win.resolvePending();
+        }
+    }
+
+    Connections {
+        target: chat
+        function onSessionStarted(id) {
+            if (id && id !== transcript.sessionId) {
+                win.pendingSession = id;
+                win.resolvePending();
+                if (win.pendingSession)
+                    sessions.refresh();
+            }
+        }
+    }
+
+    Connections {
+        target: repo
+        function onCommitted(hash) {
+            win.toast(qsTr("Committed %1").arg(hash));
+        }
+    }
+
+    Component.onCompleted: pickStartChat()
+
+    function pickStartChat() {
+        if (startPicked || sessions.sessions.length === 0)
+            return;
+        startPicked = true;
+        let pick = sessions.sessions[0];
+        if (startFolder) {
+            const wanted = String(startFolder).replace(/\/+$/, "");
+            for (const s of sessions.sessions) {
+                if (s.cwd === wanted) {
+                    pick = s;
+                    break;
+                }
+            }
+        }
+        openChat(pick.file, pick.cwd);
+    }
+
+    function resolvePending() {
+        if (!pendingSession)
+            return;
+        const found = sessions.find(pendingSession);
+        if (found && found.file) {
+            pendingSession = "";
+            if (transcript.file !== found.file)
+                transcript.load(found.file);
+        }
+    }
+
+    function openChat(file, cwd) {
+        if (cwd)
+            folder = cwd;
+        if (file !== transcript.file)
+            transcript.load(file);
+        if (narrow)
+            view = "chat";
+    }
+
+    function newChat() {
+        transcript.load("");
+        view = "chat";
+        chatPane.focusComposer();
+    }
+
+    // Shows one file's changes, switching to the Changes view when narrow.
+    function showFile(absPath) {
+        changesPane.selectFile(absPath);
+        view = "changes";
+    }
+
+    function focusChat() {
+        view = "chat";
+        chatPane.focusList();
+    }
+    function focusChanges() {
+        view = "changes";
+        changesPane.focusList();
+    }
+    function cyclePane() {
+        if (sidebar.activeFocusInside)
+            focusChat();
+        else if (chatPane.activeFocusInside)
+            focusChanges();
+        else if (sidebarOpen)
+            sidebar.focusList();
+        else
+            focusChat();
+    }
+
+    function toast(text) {
+        toastText.text = text;
+        toastBox.shown = true;
+        toastTimer.restart();
+    }
+
+    function setSidebar(open) {
+        Style.settings.sidebarOpen = open;
+    }
+
+    // ---- Keyboard ----------------------------------------------------------
+
+    Shortcut {
+        sequence: "?"
+        context: Qt.ApplicationShortcut
+        enabled: !win.typing
+        onActivated: help.opened ? help.close() : help.open()
+    }
+    Shortcut {
+        sequence: "Q"
+        context: Qt.ApplicationShortcut
+        enabled: !win.typing && !win.overlayOpen
+        onActivated: Qt.quit()
+    }
+    Shortcut {
+        sequence: "Ctrl+B"
+        context: Qt.ApplicationShortcut
+        onActivated: win.setSidebar(!win.sidebarOpen)
+    }
+    Shortcut {
+        sequence: "Ctrl+1"
+        context: Qt.ApplicationShortcut
+        onActivated: win.focusChat()
+    }
+    Shortcut {
+        sequence: "Ctrl+2"
+        context: Qt.ApplicationShortcut
+        onActivated: win.focusChanges()
+    }
+    Shortcut {
+        sequence: "Tab"
+        context: Qt.ApplicationShortcut
+        enabled: !win.typing && !win.overlayOpen
+        onActivated: win.cyclePane()
+    }
+    Shortcut {
+        sequence: "Ctrl+K"
+        context: Qt.ApplicationShortcut
+        onActivated: {
+            win.setSidebar(true);
+            sidebar.focusSearch();
+        }
+    }
+    Shortcut {
+        sequence: "Ctrl+L"
+        context: Qt.ApplicationShortcut
+        onActivated: {
+            win.view = "chat";
+            chatPane.focusComposer();
+        }
+    }
+    Shortcut {
+        sequences: ["Ctrl+=", "Ctrl++", StandardKey.ZoomIn]
+        context: Qt.ApplicationShortcut
+        onActivated: Style.grow()
+    }
+    Shortcut {
+        sequences: ["Ctrl+-", StandardKey.ZoomOut]
+        context: Qt.ApplicationShortcut
+        onActivated: Style.shrink()
+    }
+    Shortcut {
+        sequence: "Ctrl+R"
+        context: Qt.ApplicationShortcut
+        onActivated: {
+            repo.refresh();
+            sessions.refresh();
+            win.toast(qsTr("Up to date"));
+        }
+    }
+    Shortcut {
+        sequence: "Esc"
+        context: Qt.ApplicationShortcut
+        enabled: !win.overlayOpen
+        onActivated: {
+            if (win.typing) {
+                if (chatPane.activeFocusInside)
+                    chatPane.focusList();
+                else if (changesPane.activeFocusInside)
+                    changesPane.focusList();
+                else
+                    sidebar.focusList();
+            }
+        }
+    }
+
+    // ---- Layout ------------------------------------------------------------
+
+    Item {
+        anchors.fill: parent
+        LayoutMirroring.enabled: Qt.application.layoutDirection === Qt.RightToLeft
+        LayoutMirroring.childrenInherit: true
+
+        RowLayout {
+            anchors.fill: parent
+            spacing: 0
+
+            SessionSidebar {
+                id: sidebar
+                Layout.fillHeight: true
+                Layout.preferredWidth: win.sidebarOpen ? Math.round(Math.min(320, Math.max(240, win.width * 0.2))) : 0
+                visible: win.sidebarOpen
+                onOpenRequested: (file, cwd) => win.openChat(file, cwd)
+                onHelpRequested: help.open()
+                onSettingsRequested: settingsPopup.open()
+            }
+
+            Rectangle {
+                Layout.fillHeight: true
+                Layout.preferredWidth: 1
+                color: Style.line
+                visible: win.sidebarOpen
+            }
+
+            ColumnLayout {
+                Layout.fillWidth: true
+                Layout.fillHeight: true
+                spacing: 0
+
+                // Narrow mode: one big switch between the two views.
+                Rectangle {
+                    Layout.fillWidth: true
+                    Layout.preferredHeight: visible ? switchRow.implicitHeight + 16 : 0
+                    visible: win.narrow
+                    color: Style.panel
+
+                    RowLayout {
+                        id: switchRow
+                        anchors.fill: parent
+                        anchors.margins: 8
+                        spacing: 8
+
+                        QuietButton {
+                            visible: !win.sidebarOpen
+                            text: qsTr("Chats")
+                            onClicked: win.setSidebar(true)
+                        }
+
+                        SegmentedSwitch {
+                            Layout.fillWidth: true
+                            big: true
+                            stretch: true
+                            current: win.view
+                            options: [
+                                { key: "chat", label: qsTr("Chat") },
+                                { key: "changes", label: repo.files.length > 0
+                                      ? qsTr("Changes (%1)").arg(repo.files.length) : qsTr("Changes") }
+                            ]
+                            onPicked: key => key === "chat" ? win.focusChat() : win.focusChanges()
+                        }
+                    }
+                }
+
+                // Problems from sending or from starting other programs.
+                NoticeBanner {
+                    Layout.fillWidth: true
+                    message: chat.error
+                    hint: qsTr("Your message is still in the box, so you can send it again.")
+                }
+                NoticeBanner {
+                    Layout.fillWidth: true
+                    message: launcher.error
+                }
+
+                SplitView {
+                    id: split
+                    Layout.fillWidth: true
+                    Layout.fillHeight: true
+                    orientation: Qt.Horizontal
+
+                    handle: Rectangle {
+                        implicitWidth: 7
+                        color: SplitHandle.pressed || SplitHandle.hovered ? Style.tint(theme.accent, 0.4) : Style.window
+                        Rectangle {
+                            anchors.centerIn: parent
+                            width: 1
+                            height: parent.height
+                            color: Style.line
+                        }
+                    }
+
+                    ChatPane {
+                        id: chatPane
+                        visible: !win.narrow || win.view === "chat"
+                        SplitView.fillWidth: true
+                        SplitView.minimumWidth: 360
+                    }
+
+                    ChangesPane {
+                        id: changesPane
+                        visible: !win.narrow || win.view === "changes"
+                        SplitView.preferredWidth: win.narrow ? split.width : Math.round(split.width * 0.5)
+                        SplitView.minimumWidth: 360
+                    }
+                }
+            }
+        }
+
+        // A short, calm confirmation at the bottom of the window.
+        Rectangle {
+            id: toastBox
+            property bool shown: false
+            anchors.horizontalCenter: parent.horizontalCenter
+            anchors.bottom: parent.bottom
+            anchors.bottomMargin: 120
+            width: toastText.implicitWidth + 40
+            height: toastText.implicitHeight + 20
+            radius: Math.min(8, theme.radius)
+            color: Style.raised
+            border.color: theme.accent
+            border.width: 1
+            opacity: shown ? 1 : 0
+            visible: opacity > 0
+            Behavior on opacity { NumberAnimation { duration: 180 } }
+            Text {
+                id: toastText
+                anchors.centerIn: parent
+                color: Style.text
+                font.family: Style.uiFont
+                font.pixelSize: Style.base
+                font.letterSpacing: Style.letterSpacing
+            }
+            Timer {
+                id: toastTimer
+                interval: 2600
+                onTriggered: toastBox.shown = false
+            }
+        }
+    }
+
+    HelpOverlay {
+        id: help
+    }
+
+    SettingsPopup {
+        id: settingsPopup
+    }
+}

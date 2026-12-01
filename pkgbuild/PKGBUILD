@@ -1,7 +1,7 @@
 pkgname=vigil
 pkgver=0.1.0
 pkgrel=1
-pkgdesc='Keep calm watch over Claude Code: what it did, why, and the diff'
+pkgdesc='Read Claude Code chats and the changes they make'
 # Formerly War Room.
 conflicts=('warroom')
 replaces=('warroom')

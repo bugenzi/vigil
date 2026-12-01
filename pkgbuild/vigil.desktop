@@ -1,7 +1,7 @@
 [Desktop Entry]
 Type=Application
 Name=Vigil
-Comment=Keep calm watch over Claude Code: what it did, why, and the diff
+Comment=Read Claude Code chats and the changes they make
 Exec=vigil %f
 Icon=vigil
 Terminal=false

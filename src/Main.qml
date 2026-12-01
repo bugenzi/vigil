@@ -374,6 +374,7 @@ ApplicationWindow {
 
                     ChatPane {
                         id: chatPane
+                        onHelpRequested: help.open()
                         visible: !win.narrow || win.view === "chat"
                         SplitView.fillWidth: true
                         SplitView.minimumWidth: 360

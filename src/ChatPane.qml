@@ -41,6 +41,11 @@ Rectangle {
         const text = composer.text.trim();
         if (!text)
             return;
+        remember(text);
+        if (runCommand(text)) {
+            composer.text = "";
+            return;
+        }
         if (!win.folder) {
             win.toast(qsTr("Pick a chat first, so I know which folder to work in."));
             return;
@@ -49,6 +54,204 @@ Rectangle {
         stick = true;
         chat.send(transcript.sessionId, win.folder, text);
         Qt.callLater(list.positionViewAtEnd);
+    }
+
+    // ---- Like the CLI: Up/Down for earlier messages, /commands and
+    // @-mentions of files, Esc to stop Claude.
+
+    // Earlier messages, oldest first, kept between runs.
+    property var history: []
+    property int historyAt: -1          // -1: not browsing
+    property string historyDraft: ""    // what was typed before browsing
+    property bool settingText: false    // our own change, not typing
+    Settings {
+        id: historySettings
+        category: "history"
+        property string items: "[]"
+        Component.onCompleted: {
+            try {
+                pane.history = JSON.parse(items);
+            } catch (e) {
+                pane.history = [];
+            }
+        }
+    }
+    function remember(text) {
+        const h = history.filter(t => t !== text);
+        h.push(text);
+        while (h.length > 100)
+            h.shift();
+        history = h;
+        historySettings.items = JSON.stringify(h);
+        historyAt = -1;
+    }
+    function setComposer(text) {
+        settingText = true;
+        composer.text = text;
+        composer.cursorPosition = composer.length;
+        settingText = false;
+    }
+    // step -1: older, +1: newer. Returns whether it moved.
+    function browse(step) {
+        if (step < 0) {
+            if (history.length === 0)
+                return false;
+            if (historyAt === -1) {
+                historyDraft = composer.text;
+                historyAt = history.length - 1;
+            } else if (historyAt > 0) {
+                historyAt--;
+            } else {
+                return true;
+            }
+            setComposer(history[historyAt]);
+            return true;
+        }
+        if (historyAt === -1)
+            return false;
+        if (historyAt < history.length - 1) {
+            historyAt++;
+            setComposer(history[historyAt]);
+        } else {
+            historyAt = -1;
+            setComposer(historyDraft);
+        }
+        return true;
+    }
+
+    // Commands handled here, like the CLI's. Anything else starting with
+    // "/" goes to Claude, so custom commands and skills still work.
+    readonly property var commands: [
+        { name: "/new", args: false, hint: qsTr("Start a new chat in this folder") },
+        { name: "/clear", args: false, hint: qsTr("Same as /new") },
+        { name: "/stop", args: false, hint: qsTr("Stop Claude") },
+        { name: "/auto", args: false, hint: qsTr("Auto mode") },
+        { name: "/edits", args: false, hint: qsTr("Accept edits mode") },
+        { name: "/plan", args: false, hint: qsTr("Plan mode: read and plan, change nothing") },
+        { name: "/model", args: true, hint: qsTr("opus, sonnet, haiku or default") },
+        { name: "/effort", args: true, hint: qsTr("low, medium, high, xhigh, max or default") },
+        { name: "/terminal", args: false, hint: qsTr("Continue this chat in the terminal") },
+        { name: "/help", args: false, hint: qsTr("Show all shortcuts") }
+    ]
+    signal helpRequested()
+    function runCommand(text) {
+        const parts = text.split(/\s+/);
+        const name = parts[0].toLowerCase();
+        const arg = (parts[1] || "").toLowerCase();
+        switch (name) {
+        case "/new":
+        case "/clear":
+            win.newChat();
+            return true;
+        case "/stop":
+            chat.stop();
+            return true;
+        case "/auto":
+            setMode("auto");
+            win.toast(qsTr("Mode: Auto"));
+            return true;
+        case "/edits":
+            setMode("acceptEdits");
+            win.toast(qsTr("Mode: Accept edits"));
+            return true;
+        case "/plan":
+            setMode("plan");
+            win.toast(qsTr("Mode: Plan"));
+            return true;
+        case "/model": {
+            const ok = ["opus", "sonnet", "haiku", "default", ""];
+            if (!ok.includes(arg)) {
+                win.toast(qsTr("Try /model opus, sonnet, haiku or default"));
+                return true;
+            }
+            chat.model = arg === "default" ? "" : arg;
+            win.toast(qsTr("Model: %1").arg(arg || qsTr("default")));
+            return true;
+        }
+        case "/effort": {
+            const ok = ["low", "medium", "high", "xhigh", "max", "default", ""];
+            if (!ok.includes(arg)) {
+                win.toast(qsTr("Try /effort low, medium, high, xhigh, max or default"));
+                return true;
+            }
+            chat.effort = arg === "default" ? "" : arg;
+            win.toast(qsTr("Effort: %1").arg(arg || qsTr("default")));
+            return true;
+        }
+        case "/terminal":
+            launcher.resumeInTerminal(transcript.sessionId, win.folder, chat.claudePath);
+            return true;
+        case "/help":
+            pane.helpRequested();
+            return true;
+        }
+        return false;
+    }
+
+    // Suggestions shown above the box while typing "/" or "@".
+    property var suggestions: []
+    property int suggestAt: 0
+    property bool suggestHidden: false  // Esc hides them until the next key
+    // Where the @-word being completed starts, or -1.
+    property int mentionStart: -1
+    function updateSuggestions() {
+        const text = composer.text;
+        const before = text.slice(0, composer.cursorPosition);
+        mentionStart = -1;
+        let list = [];
+        if (/^\/\S*$/.test(text)) {
+            const typed = text.toLowerCase();
+            list = commands.filter(c => c.name.startsWith(typed))
+                           .map(c => ({ kind: "command", label: c.name, hint: c.hint, args: c.args }));
+        } else {
+            const m = /(^|\s)@([^\s@]*)$/.exec(before);
+            if (m && win.folder) {
+                mentionStart = before.length - m[2].length - 1;
+                list = repo.findFiles(win.folder, m[2], 8)
+                           .map(f => ({ kind: "file", label: f, hint: "" }));
+            }
+        }
+        suggestions = list;
+        suggestAt = 0;
+    }
+    function acceptSuggestion(index) {
+        const s = suggestions[index];
+        if (!s)
+            return;
+        if (s.kind === "command") {
+            if (s.args) {
+                setComposer(s.label + " ");
+            } else {
+                setComposer("");
+                remember(s.label);
+                runCommand(s.label);
+            }
+        } else {
+            const text = composer.text;
+            const end = composer.cursorPosition;
+            const insert = "@" + s.label + " ";
+            settingText = true;
+            composer.text = text.slice(0, mentionStart) + insert + text.slice(end);
+            composer.cursorPosition = mentionStart + insert.length;
+            settingText = false;
+        }
+        suggestions = [];
+    }
+    readonly property bool suggesting: suggestions.length > 0 && !suggestHidden && composer.activeFocus
+
+    // Superwhisper types into the focused box, so focus ours first.
+    function talk() {
+        if (!voice.available)
+            return;
+        composer.forceActiveFocus();
+        composer.cursorPosition = composer.length;
+        voice.toggle();
+    }
+    Shortcut {
+        sequence: "Ctrl+M"
+        context: Qt.ApplicationShortcut
+        enabled: voice.available && !win.overlayOpen
+        onActivated: pane.talk()
     }
 
     // ---- Modes, like the CLI's Shift+Tab. Each has a mark and a word, so
@@ -539,15 +742,148 @@ Rectangle {
                             onTextChanged: {
                                 const d = pane.drafts;
                                 d[pane.draftKey] = text;
+                                if (!pane.settingText) {
+                                    pane.historyAt = -1;
+                                    pane.suggestHidden = false;
+                                }
+                                pane.updateSuggestions();
+                            }
+                            onCursorPositionChanged: if (!pane.settingText) pane.updateSuggestions()
+                            onActiveFocusChanged: if (!activeFocus) pane.suggestHidden = false
+                            // Esc belongs to the box while it has something to
+                            // do here (close suggestions, stop Claude), before
+                            // the window's own Esc shortcut sees it.
+                            Keys.onShortcutOverride: event => {
+                                if (event.key === Qt.Key_Escape && (pane.suggesting || chat.running))
+                                    event.accepted = true;
                             }
                             Keys.onPressed: event => {
-                                if ((event.key === Qt.Key_Return || event.key === Qt.Key_Enter)
-                                        && !(event.modifiers & Qt.ShiftModifier)) {
+                                const k = event.key;
+                                const shift = event.modifiers & Qt.ShiftModifier;
+                                if (pane.suggesting) {
+                                    if (k === Qt.Key_Down || k === Qt.Key_Up) {
+                                        const n = pane.suggestions.length;
+                                        pane.suggestAt = (pane.suggestAt + (k === Qt.Key_Down ? 1 : n - 1)) % n;
+                                        event.accepted = true;
+                                        return;
+                                    }
+                                    if (k === Qt.Key_Tab || ((k === Qt.Key_Return || k === Qt.Key_Enter) && !shift)) {
+                                        pane.acceptSuggestion(pane.suggestAt);
+                                        event.accepted = true;
+                                        return;
+                                    }
+                                    if (k === Qt.Key_Escape) {
+                                        pane.suggestHidden = true;
+                                        event.accepted = true;
+                                        return;
+                                    }
+                                }
+                                if (k === Qt.Key_Escape && chat.running) {
+                                    chat.stop();
+                                    win.toast(qsTr("Stopped"));
+                                    event.accepted = true;
+                                    return;
+                                }
+                                // Earlier messages, like the CLI: Up on the first
+                                // line, Down on the last.
+                                if (k === Qt.Key_Up && !shift
+                                        && text.lastIndexOf("\n", cursorPosition - 1) === -1
+                                        && pane.browse(-1)) {
+                                    event.accepted = true;
+                                    return;
+                                }
+                                if (k === Qt.Key_Down && !shift
+                                        && text.indexOf("\n", cursorPosition) === -1
+                                        && pane.browse(1)) {
+                                    event.accepted = true;
+                                    return;
+                                }
+                                if ((k === Qt.Key_Return || k === Qt.Key_Enter) && !shift) {
                                     pane.send();
                                     event.accepted = true;
                                 }
                             }
+
+                            // Suggestions for "/" commands and "@" files, above
+                            // the box. Keys stay in the box: Up/Down pick,
+                            // Tab or Enter takes one, Esc hides them.
+                            Popup {
+                                id: suggestPopup
+                                parent: composer
+                                x: 0
+                                y: -height - 6
+                                width: Math.min(composer.width, Style.base * 36)
+                                padding: 4
+                                visible: pane.suggesting
+                                focus: false
+                                closePolicy: Popup.NoAutoClose
+                                background: Rectangle {
+                                    color: Style.raised
+                                    radius: Style.radius
+                                    border.width: 1
+                                    border.color: Style.hairline
+                                }
+                                contentItem: ListView {
+                                    implicitHeight: contentHeight
+                                    interactive: false
+                                    model: pane.suggestions
+                                    currentIndex: pane.suggestAt
+                                    delegate: Rectangle {
+                                        required property var modelData
+                                        required property int index
+                                        width: ListView.view.width
+                                        height: Style.rowHeight
+                                        radius: Style.radiusSmall
+                                        color: index === pane.suggestAt ? Style.selected
+                                             : suggestMouse.containsMouse ? Style.hover : "transparent"
+                                        RowLayout {
+                                            anchors.fill: parent
+                                            anchors.leftMargin: Style.gap
+                                            anchors.rightMargin: Style.gap
+                                            spacing: Style.gap
+                                            Text {
+                                                text: modelData.label
+                                                color: Style.text
+                                                font.family: modelData.kind === "file" ? Style.codeFont : Style.uiFont
+                                                font.pixelSize: modelData.kind === "file" ? Style.code : Style.base
+                                                font.weight: Font.Medium
+                                                elide: Text.ElideLeft
+                                                Layout.maximumWidth: parent.width * (modelData.hint ? 0.45 : 1)
+                                            }
+                                            Text {
+                                                visible: modelData.hint !== ""
+                                                text: modelData.hint
+                                                color: Style.dim
+                                                font.family: Style.uiFont
+                                                font.pixelSize: Style.small
+                                                elide: Text.ElideRight
+                                                Layout.fillWidth: true
+                                            }
+                                        }
+                                        MouseArea {
+                                            id: suggestMouse
+                                            anchors.fill: parent
+                                            hoverEnabled: true
+                                            onClicked: pane.acceptSuggestion(index)
+                                        }
+                                    }
+                                }
+                            }
                         }
+                    }
+
+                    // Talk instead of typing, through Superwhisper, which
+                    // types the words into the box. Ctrl+M does the same.
+                    QuietButton {
+                        Layout.alignment: Qt.AlignBottom
+                        Layout.bottomMargin: 2
+                        visible: voice.available
+                        text: voice.listening ? qsTr("■ Stop talking")
+                            : voice.phase === "processing" ? qsTr("Writing…") : qsTr("● Talk")
+                        labelColor: voice.listening ? Style.warnText : Style.text
+                        ToolTip.visible: hovered
+                        ToolTip.text: qsTr("Talk instead of typing (Ctrl+M)")
+                        onClicked: pane.talk()
                     }
 
                     QuietButton {

@@ -54,11 +54,14 @@ Rectangle {
     function toggleStage(file) {
         if (!file)
             return;
-        if (file.unstaged) {
-            if (repo.stage(file.path))
-                win.toast(qsTr("Staged %1").arg(file.name));
-        } else if (repo.unstage(file.path)) {
-            win.toast(qsTr("Unstaged %1").arg(file.name));
+        // `file` may be a row of fileModel, which staging rebuilds; read
+        // what we need before it goes.
+        const path = file.path, name = file.name, unstaged = file.unstaged;
+        if (unstaged) {
+            if (repo.stage(path))
+                win.toast(qsTr("Staged %1").arg(name));
+        } else if (repo.unstage(path)) {
+            win.toast(qsTr("Unstaged %1").arg(name));
         }
     }
 
@@ -401,11 +404,12 @@ Rectangle {
                             ToolTip.delay: 600
                             ToolTip.text: fileRow.inStaged ? qsTr("Move back to “Not staged yet”") : qsTr("Move to “Ready to commit”")
                             onClicked: {
+                                const path = fileRow.path, name = fileRow.name;
                                 if (fileRow.inStaged) {
-                                    if (repo.unstage(fileRow.path))
-                                        win.toast(qsTr("Unstaged %1").arg(fileRow.name));
-                                } else if (repo.stage(fileRow.path)) {
-                                    win.toast(qsTr("Staged %1").arg(fileRow.name));
+                                    if (repo.unstage(path))
+                                        win.toast(qsTr("Unstaged %1").arg(name));
+                                } else if (repo.stage(path)) {
+                                    win.toast(qsTr("Staged %1").arg(name));
                                 }
                             }
                         }

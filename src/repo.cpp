@@ -1,6 +1,8 @@
 #include "repo.h"
 
+#include <QDateTime>
 #include <QDir>
+#include <QDirIterator>
 #include <QFile>
 #include <QFileInfo>
 #include <QHash>
@@ -520,4 +522,87 @@ bool Repo::commit(const QString &message) {
     refresh();
     emit committed(hash);
     return true;
+}
+
+QStringList Repo::rankFiles(const QStringList &files, const QString &query, int limit) {
+    const QString q = query.trimmed().toLower();
+    if (q.isEmpty())
+        return files.mid(0, limit);
+    // Letters of the query in order, like most fuzzy finders.
+    auto inOrder = [&q](const QString &s) {
+        int at = 0;
+        for (const QChar c : s) {
+            if (at < q.size() && c == q.at(at))
+                ++at;
+        }
+        return at == q.size();
+    };
+    QList<QPair<int, QString>> scored;
+    for (const QString &file : files) {
+        const QString lower = file.toLower();
+        const QString name = lower.section('/', -1);
+        int score;
+        if (name.startsWith(q))
+            score = 0;
+        else if (name.contains(q))
+            score = 1;
+        else if (lower.contains(q))
+            score = 2;
+        else if (inOrder(lower))
+            score = 3;
+        else
+            continue;
+        scored.append({score, file});
+    }
+    // Within a rank, shorter paths first: they are usually the ones meant.
+    std::stable_sort(scored.begin(), scored.end(), [](const auto &a, const auto &b) {
+        return a.first != b.first ? a.first < b.first : a.second.size() < b.second.size();
+    });
+    QStringList out;
+    for (int i = 0; i < scored.size() && out.size() < limit; ++i)
+        out << scored.at(i).second;
+    return out;
+}
+
+QStringList Repo::findFiles(const QString &folder, const QString &query, int limit) {
+    if (folder.isEmpty() || !QFileInfo(folder).isDir())
+        return {};
+    const qint64 now = QDateTime::currentMSecsSinceEpoch();
+    if (folder != m_listFolder || now - m_listTime > 5000) {
+        QStringList files;
+        QProcess git;
+        git.setWorkingDirectory(folder);
+        QProcessEnvironment env = QProcessEnvironment::systemEnvironment();
+        env.insert("GIT_OPTIONAL_LOCKS", "0");
+        git.setProcessEnvironment(env);
+        // Paths come out relative to the folder, ignored files left out.
+        git.start(m_git, {"-c", "core.quotepath=off", "ls-files", "--cached", "--others", "--exclude-standard"});
+        if (git.waitForFinished(4000) && git.exitStatus() == QProcess::NormalExit && git.exitCode() == 0) {
+            files = QString::fromUtf8(git.readAllStandardOutput()).split('\n', Qt::SkipEmptyParts);
+        } else {
+            if (git.state() != QProcess::NotRunning)
+                git.kill();
+            // Not a repository: walk the folder, skipping heavy folders that
+            // are almost never what someone means to mention.
+            static const QStringList skip{".git", "node_modules", "build", "dist", ".cache", "target", ".venv"};
+            QDirIterator it(folder, QDir::Files | QDir::NoDotAndDotDot, QDirIterator::Subdirectories);
+            const QDir base(folder);
+            while (it.hasNext() && files.size() < 5000) {
+                const QString rel = base.relativeFilePath(it.next());
+                const QStringList parts = rel.split('/');
+                bool skipped = false;
+                for (int i = 0; i + 1 < parts.size(); ++i)
+                    if (skip.contains(parts.at(i)) || parts.at(i).startsWith('.')) {
+                        skipped = true;
+                        break;
+                    }
+                if (!skipped)
+                    files << rel;
+            }
+        }
+        m_listFolder = folder;
+        m_listFiles = files;
+        m_listTime = now;
+    }
+    return rankFiles(m_listFiles, query, limit);
 }

@@ -74,6 +74,16 @@ public:
     // including when nothing is staged or the message is blank.
     Q_INVOKABLE bool commit(const QString &message);
 
+    // Files under `folder` whose path matches `query`, best first, as paths
+    // relative to `folder`, for @-mentions in the message box like the
+    // CLI's. Uses git's file list (so ignored files stay out) and falls back
+    // to walking the folder when it is not a repository.
+    Q_INVOKABLE QStringList findFiles(const QString &folder, const QString &query, int limit = 30);
+    // Pure ranking used by findFiles; public for tests. A file name that
+    // starts with the query ranks first, then a file name containing it,
+    // then a path containing it, then the query's letters in order.
+    static QStringList rankFiles(const QStringList &files, const QString &query, int limit);
+
 signals:
     void pathChanged();
     void changed();
@@ -89,4 +99,9 @@ private:
     QString m_path, m_root, m_branch, m_error;
     QVariantList m_files;
     QTimer m_poll;
+    // findFiles' list for one folder, reused for a few seconds so typing
+    // after @ stays quick.
+    QString m_listFolder;
+    QStringList m_listFiles;
+    qint64 m_listTime = 0;
 };

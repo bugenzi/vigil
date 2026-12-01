@@ -257,6 +257,41 @@ private slots:
         QCOMPARE(read(p + "/a.txt"), QByteArray("x\ny\n"));  // working file untouched
     }
 
+    void ranksFilesForMentions() {
+        const QStringList files{"src/deep/nested/queue_helper.ts", "docs/queue.md", "src/queue.ts",
+                                "src/main.ts", "README.md", "src/q/u/e.ts"};
+        const QStringList ranked = Repo::rankFiles(files, "queue", 10);
+        // Name starts with the query, shorter path first; then a name that
+        // only contains it is not present, so letters-in-order come last.
+        QCOMPARE(ranked.mid(0, 3), (QStringList{"src/queue.ts", "docs/queue.md", "src/deep/nested/queue_helper.ts"}));
+        QVERIFY(!ranked.contains("src/main.ts"));
+        QVERIFY(Repo::rankFiles(files, "QUE", 10).contains("src/q/u/e.ts"));
+        QCOMPARE(Repo::rankFiles(files, "", 2).size(), 2);
+        QCOMPARE(Repo::rankFiles(files, "zzz", 10), QStringList());
+    }
+
+    void findsFilesInRepoAndPlainFolder() {
+        QTemporaryDir dir;
+        const QString p = dir.path();
+        QDir(p).mkpath("src");
+        QDir(p).mkpath("node_modules/pkg");
+        write(p + "/src/app.ts", "x");
+        write(p + "/node_modules/pkg/app.js", "x");
+        Repo repo;
+        // A plain folder is walked, skipping node_modules.
+        QCOMPARE(repo.findFiles(p, "app"), QStringList{"src/app.ts"});
+
+        // In a repository, ignored files stay out and untracked ones count.
+        QTemporaryDir dir2;
+        const QString r = dir2.path();
+        git(r, {"init", "-q", "-b", "main"});
+        write(r + "/.gitignore", "secret.txt\n");
+        write(r + "/secret.txt", "x");
+        write(r + "/notes.txt", "x");
+        QCOMPARE(repo.findFiles(r, "txt"), QStringList{"notes.txt"});
+        QVERIFY(repo.findFiles(p + "/missing", "a").isEmpty());
+    }
+
 private:
     static QString kind(const QVariantList &rows, int i) { return rows[i].toMap()["kind"].toString(); }
     static QString text_(const QVariantList &rows, int i) { return rows[i].toMap()["text"].toString(); }

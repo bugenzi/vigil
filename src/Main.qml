@@ -3,7 +3,7 @@ import QtQuick.Controls
 import QtQuick.Controls.Material
 import QtQuick.Layouts
 
-// War Room: Claude Code chats on the left, the open chat in the middle, and
+// Vigil: Claude Code chats on the left, the open chat in the middle, and
 // what it changed on the right (work log and git). This file holds the
 // layout, the window-wide state, and every keyboard shortcut.
 ApplicationWindow {
@@ -13,7 +13,7 @@ ApplicationWindow {
     minimumWidth: 800
     minimumHeight: 520
     visible: true
-    title: transcript.title ? qsTr("%1 — War Room").arg(transcript.title) : qsTr("War Room")
+    title: transcript.title ? qsTr("%1 — Vigil").arg(transcript.title) : qsTr("Vigil")
     color: Style.window
 
     Material.theme: Material.Dark

@@ -28,7 +28,7 @@ public:
     Q_INVOKABLE void copy(const QString &text);
 
     // Images for the message box. A picture on the clipboard is saved as a
-    // PNG under ~/.cache/warroom/images (so Claude can read it from a path,
+    // PNG under ~/.cache/vigil/images (so Claude can read it from a path,
     // like the CLI does with pasted images) and its path returned, or ""
     // when the clipboard holds no picture.
     Q_INVOKABLE QString pasteImage(const QString &directory = {});

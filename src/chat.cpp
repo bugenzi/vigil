@@ -184,7 +184,7 @@ void Chat::startNext() {
 void Chat::start(const QString &sessionId, const QString &cwd, const QString &text) {
     setError({});
     if (m_claude.isEmpty()) {
-        setError(tr("Claude Code was not found. Install it, then restart War Room."));
+        setError(tr("Claude Code was not found. Install it, then restart Vigil."));
         emit sendFailed(text);
         return;
     }

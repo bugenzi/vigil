@@ -4,7 +4,7 @@ import QtCore
 import QtQuick
 import QtQuick.Controls
 
-// Shared look for War Room: one place for colours, fonts, and sizes, tuned
+// Shared look for Vigil: one place for colours, fonts, and sizes, tuned
 // for calm, easy reading (the app is built for a dyslexic reader first).
 QtObject {
     id: style

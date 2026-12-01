@@ -1,7 +1,7 @@
 QT += core gui qml quick quickcontrols2
 
 CONFIG += c++17 release
-TARGET = warroom
+TARGET = vigil
 TEMPLATE = app
 
 HEADERS += \

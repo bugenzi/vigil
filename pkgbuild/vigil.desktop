@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Vigil
+Comment=Keep calm watch over Claude Code: what it did, why, and the diff
+Exec=vigil %f
+Icon=vigil
+Terminal=false
+Categories=Development;Utility;
+Keywords=claude;diff;git;commit;warroom;war room;
+StartupWMClass=vigil

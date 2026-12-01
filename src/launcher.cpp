@@ -47,7 +47,7 @@ QStringList Launcher::editorCommand(const QString &editor, const QString &path, 
 
 bool Launcher::start(const QStringList &command, const QString &directory) {
     // uwsm-app puts the program in its own systemd scope, like Omarchy's own
-    // launchers, so it outlives War Room.
+    // launchers, so it outlives Vigil.
     if (command.isEmpty() || QStandardPaths::findExecutable(command.first()).isEmpty()) {
         m_error = tr("Could not find %1.").arg(command.value(0));
         emit errorChanged();
@@ -96,7 +96,7 @@ QString Launcher::pasteImage(const QString &directory) {
     if (image.isNull())
         return {};
     const QString dir = directory.isEmpty()
-        ? QStandardPaths::writableLocation(QStandardPaths::GenericCacheLocation) + "/warroom/images"
+        ? QStandardPaths::writableLocation(QStandardPaths::GenericCacheLocation) + "/vigil/images"
         : directory;
     if (!QDir().mkpath(dir)) {
         m_error = tr("Could not save the picture.");

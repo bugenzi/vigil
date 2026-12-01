@@ -4,7 +4,7 @@
 #include <QTimer>
 #include <QVariantList>
 
-// The git side of War Room: what changed in the session's folder, the diff of
+// The git side of Vigil: what changed in the session's folder, the diff of
 // one file, and staging and committing. Every git call runs in the folder set
 // as `path`; when that folder is not inside a repository, `root` is empty and
 // `error` says so.

@@ -5,7 +5,7 @@
 #include <QTimer>
 
 // Talking instead of typing, through Superwhisper. Superwhisper types what
-// was said into the focused text box itself, so War Room only focuses the
+// was said into the focused text box itself, so Vigil only focuses the
 // message box, starts or stops a recording, and shows whether it is
 // listening.
 class Voice : public QObject {

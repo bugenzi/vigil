@@ -13,7 +13,7 @@ class Sessions : public QObject {
     //   id          session id (the file name without .jsonl)
     //   file        absolute path of the .jsonl
     //   cwd         the folder the chat ran in (from the log's "cwd"), or ""
-    //   project     last path segment of cwd ("warroom"), or the folder name
+    //   project     last path segment of cwd ("vigil"), or the folder name
     //   title       the newest "ai-title", else the first user prompt
     //               (one line, at most 80 chars), else "Untitled chat"
     //   updatedMs   qint64 file modification time, ms since epoch

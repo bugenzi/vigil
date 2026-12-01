@@ -6,5 +6,5 @@ Exec=vigil %f
 Icon=vigil
 Terminal=false
 Categories=Development;Utility;
-Keywords=claude;diff;git;commit;warroom;war room;
+Keywords=claude;diff;git;commit;
 StartupWMClass=vigil

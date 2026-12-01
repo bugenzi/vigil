@@ -316,6 +316,42 @@ QtObject {
         }).join("\n");
     }
 
+    // Splits Markdown into text parts and fenced code blocks, so code can be
+    // shown in its own box with a Copy button, like the Claude app.
+    // Returns [{ kind: "text", text }, { kind: "code", lang, text }].
+    function splitMarkdown(md) {
+        const parts = [];
+        if (!md)
+            return parts;
+        let text = [], code = null, fence = "";
+        const flushText = () => {
+            const t = text.join("\n").trim();
+            if (t)
+                parts.push({ kind: "text", text: t });
+            text = [];
+        };
+        for (const line of md.split("\n")) {
+            const open = /^\s*(```+|~~~+)\s*([\w+#.-]*)/.exec(line);
+            if (code === null && open) {
+                flushText();
+                fence = open[1];
+                code = { kind: "code", lang: open[2] || "", lines: [] };
+            } else if (code !== null && line.trim().startsWith(fence) && line.trim().replace(/[`~]/g, "") === "") {
+                parts.push({ kind: "code", lang: code.lang, text: code.lines.join("\n") });
+                code = null;
+            } else if (code !== null) {
+                code.lines.push(line);
+            } else {
+                text.push(line);
+            }
+        }
+        // A reply still being written can end inside a code block.
+        if (code !== null)
+            parts.push({ kind: "code", lang: code.lang, text: code.lines.join("\n") });
+        flushText();
+        return parts;
+    }
+
     function dirName(path) {
         const i = path.lastIndexOf("/");
         return i > 0 ? path.slice(0, i) : "";

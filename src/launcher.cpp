@@ -4,6 +4,11 @@
 #include <QDateTime>
 #include <QImage>
 #include <QMimeData>
+#include <QQuickTextDocument>
+#include <QTextBlock>
+#include <QTextBlockFormat>
+#include <QTextCursor>
+#include <QTextDocument>
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
@@ -118,6 +123,20 @@ QString Launcher::pasteImage(const QString &directory) {
         return {};
     }
     return path;
+}
+
+void Launcher::spaceLines(QQuickTextDocument *document, int percent) const {
+    if (!document || !document->textDocument())
+        return;
+    QTextDocument *doc = document->textDocument();
+    const QTextBlockFormat first = doc->firstBlock().blockFormat();
+    if (first.lineHeightType() == QTextBlockFormat::ProportionalHeight && int(first.lineHeight()) == percent)
+        return;
+    QTextBlockFormat format;
+    format.setLineHeight(percent, QTextBlockFormat::ProportionalHeight);
+    QTextCursor cursor(doc);
+    cursor.select(QTextCursor::Document);
+    cursor.mergeBlockFormat(format);
 }
 
 bool Launcher::isImage(const QString &path) const {

@@ -749,18 +749,22 @@ Rectangle {
                     visible: pane.hasChat && !chat.running && composer.length === 0
                              && pane.attachments.length === 0 && transcript.count > 0
                              && transcript.get(transcript.count - 1).kind === "assistant"
+                    // Short labels keep them on one line; the full
+                    // sentence is what Claude gets.
                     Repeater {
                         model: [
-                            qsTr("Yes, go ahead"),
-                            qsTr("Explain that in simpler words"),
-                            qsTr("What did you change?"),
-                            qsTr("Run the tests")
+                            { label: qsTr("Go ahead"), text: qsTr("Yes, go ahead.") },
+                            { label: qsTr("Simpler, please"), text: qsTr("Explain that again in simpler, shorter words.") },
+                            { label: qsTr("What changed?"), text: qsTr("What did you change, and why?") },
+                            { label: qsTr("Run tests"), text: qsTr("Run the tests and tell me the result.") }
                         ]
                         delegate: QuietButton {
-                            required property string modelData
+                            required property var modelData
                             compact: true
-                            text: modelData
-                            onClicked: pane.quickSend(modelData)
+                            text: modelData.label
+                            ToolTip.visible: hovered
+                            ToolTip.text: modelData.text
+                            onClicked: pane.quickSend(modelData.text)
                         }
                     }
                 }

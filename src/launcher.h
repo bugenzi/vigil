@@ -2,6 +2,8 @@
 
 #include <QObject>
 
+class QQuickTextDocument;
+
 // Hands work to the rest of the desktop: the editor, a terminal, the
 // clipboard. Nothing here waits for the program it starts.
 class Launcher : public QObject {
@@ -35,6 +37,12 @@ public:
     Q_INVOKABLE bool clipboardHasImage() const;
     // True for file names Claude can look at as pictures.
     Q_INVOKABLE bool isImage(const QString &path) const;
+
+    // Selectable text (TextEdit) has no line-height setting, unlike Text,
+    // and roomy lines matter for reading. Sets every block of the document
+    // to `percent` line height; does nothing when already set, so it is
+    // safe to call whenever the text changes.
+    Q_INVOKABLE void spaceLines(QQuickTextDocument *document, int percent) const;
 
 signals:
     void errorChanged();

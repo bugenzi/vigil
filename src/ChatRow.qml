@@ -55,7 +55,7 @@ Item {
                 width: parent.width - 24
                 spacing: 2
                 SpeakerLabel { text: qsTr("You") }
-                BodyText {
+                SelectableText {
                     width: parent.width
                     text: row.body
                 }
@@ -68,33 +68,42 @@ Item {
         Item {
             implicitHeight: asstCol.implicitHeight + 4
             HoverHandler { id: asstHover }
-            // Floats over the top right, so it adds no height to the row.
-            QuietButton {
-                anchors.right: parent.right
-                anchors.top: parent.top
-                z: 1
-                compact: true
-                text: qsTr("Copy")
-                visible: opacity > 0
-                opacity: asstHover.hovered ? 1 : 0
-                Behavior on opacity { NumberAnimation { duration: 120 } }
-                onClicked: {
-                    launcher.copy(row.body);
-                    win.toast(qsTr("Copied"));
-                }
-            }
             Column {
                 id: asstCol
                 x: 4
                 y: 2
                 width: parent.width - 8
-                spacing: 0
-                SpeakerLabel { text: qsTr("Claude") }
-                BodyText {
+                spacing: 2
+                // The name and a Copy button share one line, so the button
+                // never sits on top of the reply.
+                Item {
                     width: parent.width
-                    text: Style.calmMarkdown(row.body)
-                    textFormat: Text.MarkdownText
-                    onLinkActivated: link => Qt.openUrlExternally(link)
+                    height: Math.max(nameLabel.implicitHeight, copyButton.implicitHeight)
+                    SpeakerLabel {
+                        id: nameLabel
+                        anchors.verticalCenter: parent.verticalCenter
+                        text: qsTr("Claude")
+                    }
+                    QuietButton {
+                        id: copyButton
+                        anchors.right: parent.right
+                        anchors.verticalCenter: parent.verticalCenter
+                        compact: true
+                        flat: true
+                        text: qsTr("Copy")
+                        opacity: asstHover.hovered || hovered ? 1 : 0.35
+                        Behavior on opacity { NumberAnimation { duration: Style.fast } }
+                        ToolTip.visible: hovered
+                        ToolTip.text: qsTr("Copy the whole reply. Or select any part with the mouse.")
+                        onClicked: {
+                            launcher.copy(row.body);
+                            win.toast(qsTr("Copied"));
+                        }
+                    }
+                }
+                MarkdownView {
+                    width: parent.width
+                    markdown: row.body
                 }
             }
         }
@@ -120,7 +129,7 @@ Item {
                     onClicked: parent.parent.open = !parent.parent.open
                 }
             }
-            BodyText {
+            SelectableText {
                 visible: parent.open
                 width: parent.width
                 leftPadding: 16

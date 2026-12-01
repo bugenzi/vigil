@@ -2,6 +2,9 @@
     <qresource prefix="/">
         <file alias="qmldir">qmldir</file>
         <file alias="BodyText.qml">BodyText.qml</file>
+        <file alias="SelectableText.qml">SelectableText.qml</file>
+        <file alias="CodeBlock.qml">CodeBlock.qml</file>
+        <file alias="MarkdownView.qml">MarkdownView.qml</file>
         <file alias="ChangesPane.qml">ChangesPane.qml</file>
         <file alias="ChatPane.qml">ChatPane.qml</file>
         <file alias="ChatRow.qml">ChatRow.qml</file>

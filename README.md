@@ -32,6 +32,10 @@ out as "Removed" and "Added").
   your work.
 - **Open in your editor.** Click a file or a diff line to open it there, at
   that line (nvim by default, or whatever `omarchy default editor` says).
+- **Skills.** Every skill Claude can use here, grouped as this project's,
+  yours, Anthropic's and plugins', with the ones this chat used on top.
+  Skills you wrote are tinted violet and marked "yours", in the chat too.
+  Click one to open its `SKILL.md`, or a used one to jump to it in the chat.
 - **Map** (optional tab). A graph of your prompts and the files they touched.
 - **Usage.** How full Claude's context is, how many messages you sent, and
   which model answered.

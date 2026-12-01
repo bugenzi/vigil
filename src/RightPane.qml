@@ -5,7 +5,8 @@ import QtQuick.Layouts
 
 // The right side of the window: the graph (what Claude touched, as a map),
 // the work log (what Claude changed in this chat, read from the chat itself)
-// or git (what changed in the repository). A switch on top picks one; the
+// git (what changed in the repository) or skills (which ones Claude can use
+// and which this chat used). A switch on top picks one; the
 // choice is remembered.
 Rectangle {
     id: right
@@ -13,6 +14,7 @@ Rectangle {
 
     readonly property bool activeFocusInside: saved.tab === "git" ? changesPane.activeFocusInside
                                             : saved.tab === "graph" ? graph.activeFocus
+                                            : saved.tab === "skills" ? skillsPane.activeFocusInside
                                             : workLog.activeFocusInside
     readonly property string tab: saved.tab
     readonly property alias graph: graph
@@ -39,6 +41,8 @@ Rectangle {
             changesPane.focusList();
         else if (saved.tab === "graph")
             graph.forceActiveFocus();
+        else if (saved.tab === "skills")
+            skillsPane.focusList();
         else
             workLog.focusList();
     }
@@ -148,6 +152,8 @@ Rectangle {
                           ? qsTr("Work log (%1)").arg(transcript.fileSummary.length) : qsTr("Work log") },
                     { key: "git", label: repo.files.length > 0
                           ? qsTr("Git (%1)").arg(repo.files.length) : qsTr("Git") },
+                    { key: "skills", label: skillsPane.usedSkills.length > 0
+                          ? qsTr("Skills (%1)").arg(skillsPane.usedSkills.length) : qsTr("Skills") },
                     { key: "graph", label: qsTr("Map") }
                 ]
                 onPicked: key => saved.tab = key
@@ -163,7 +169,7 @@ Rectangle {
         StackLayout {
             Layout.fillWidth: true
             Layout.fillHeight: true
-            currentIndex: saved.tab === "git" ? 2 : saved.tab === "graph" ? 0 : 1
+            currentIndex: saved.tab === "git" ? 2 : saved.tab === "graph" ? 0 : saved.tab === "skills" ? 3 : 1
 
             // The graph moves to a layer over the whole window in big view
             // and comes back here after, keeping its layout and selection.
@@ -185,6 +191,9 @@ Rectangle {
             }
             ChangesPane {
                 id: changesPane
+            }
+            SkillsPane {
+                id: skillsPane
             }
         }
     }

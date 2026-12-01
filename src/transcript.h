@@ -46,6 +46,12 @@ class Transcript : public QAbstractListModel {
     //   content, activeForm (present-tense text), status
     //   ("pending" | "in_progress" | "completed")
     Q_PROPERTY(QVariantList todos READ todos NOTIFY workChanged)
+    // Skills and slash commands used in this chat, first use first:
+    //   name     skill or command name, without a leading "/"
+    //   count    how many times
+    //   row      model row of the newest use
+    //   byYou    true when you typed it as /name, false when Claude chose it
+    Q_PROPERTY(QVariantList skillsUsed READ skillsUsed NOTIFY workChanged)
     // Absolute path of the file whose edit is in flight right now, or "".
     Q_PROPERTY(QString activeFile READ activeFile NOTIFY workChanged)
 
@@ -124,6 +130,7 @@ public:
     QStringList touchedFiles() const { return m_touched; }
     QVariantList fileSummary() const;
     QVariantList todos() const { return m_todos; }
+    QVariantList skillsUsed() const;
     QString activeFile() const;
     QVariantList graphNodes() const;
     QVariantList graphLinks() const;
@@ -168,6 +175,9 @@ private:
     QString m_file, m_sessionId, m_cwd, m_title;
     QStringList m_touched;
     QVariantList m_todos;
+    QStringList m_skillOrder;
+    QHash<QString, QVariantMap> m_skills;
+    void noteSkill(const QString &name, bool byYou);
     QString m_lastReason; // newest assistant text in the current turn
     // Turn bookkeeping for the graph: each row's turn number (0 before the
     // first prompt), and each turn's prompt row.

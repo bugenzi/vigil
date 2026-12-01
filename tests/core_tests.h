@@ -83,6 +83,31 @@ private slots:
         QCOMPARE(list[2].toMap().value("name").toString(), QString("/notes"));
         QCOMPARE(list[2].toMap().value("hint").toString(), QString("Take notes"));
     }
+    void skillsAreGroupedBySource() {
+        QTemporaryDir project, home;
+        auto put = [](const QString &path, const QByteArray &text) {
+            QDir().mkpath(QFileInfo(path).path());
+            QFile f(path);
+            QVERIFY(f.open(QIODevice::WriteOnly));
+            f.write(text);
+        };
+        put(project.path() + "/skills/deploy/SKILL.md", "---\ndescription: Ship it\n---\n");
+        put(home.path() + "/skills/notes/SKILL.md", "---\ndescription: Take notes\n---\n");
+        put(home.path() + "/skills/synced/abc/pdf/SKILL.md", "---\ndescription: PDFs\n---\n");
+        put(home.path() + "/skills/empty/README.md", "not a skill");
+        put(home.path() + "/plugins/p1/skills/lint/SKILL.md", "# Lint things\n");
+        put(home.path() + "/plugins/installed_plugins.json",
+            "{\"plugins\":{\"tidy@market\":[{\"installPath\":\"" + home.path().toUtf8() + "/plugins/p1\"}]}}");
+        const QVariantList list = Launcher::skillsIn(project.path(), home.path());
+        QStringList got;
+        for (const QVariant &v : list) {
+            const QVariantMap m = v.toMap();
+            got << m.value("name").toString() + "|" + m.value("source").toString() + "|" +
+                       (m.value("custom").toBool() ? "custom" : "-") + "|" + m.value("hint").toString();
+        }
+        QCOMPARE(got, QStringList({"deploy|project|custom|Ship it", "notes|yours|custom|Take notes",
+                                   "pdf|anthropic|-|PDFs", "tidy:lint|plugin|-|Lint things"}));
+    }
     void editorOpensNvimAtLine() {
         const auto command = Launcher::editorCommand("nvim", "/tmp/a.cpp", 12);
         QCOMPARE(command, (QStringList{"xdg-terminal-exec", "--app-id=org.omarchy.nvim", "-e", "nvim", "+12", "/tmp/a.cpp"}));

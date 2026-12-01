@@ -92,7 +92,7 @@ Rectangle {
         if (i < 0 || i >= transcript.count)
             return false;
         const r = transcript.get(i);
-        return r.kind === "tool" && !["Edit", "MultiEdit", "Write", "NotebookEdit"].includes(r.tool);
+        return r.kind === "tool" && !["Edit", "MultiEdit", "Write", "NotebookEdit", "Skill"].includes(r.tool);
     }
     // The run of quiet steps row i belongs to: its first row, its length, a
     // short summary and whether a step is still going. `count` and `tick`

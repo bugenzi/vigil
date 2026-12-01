@@ -13,6 +13,9 @@
 #include <QDirIterator>
 #include <QSet>
 #include <QFile>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
 #include <QFileInfo>
 #include <QGuiApplication>
 #include <QProcess>
@@ -212,4 +215,44 @@ QVariantList Launcher::claudeCommands(const QString &folder) const {
         dirs << QDir(folder).filePath(".claude");
     dirs << QDir::homePath() + "/.claude";
     return commandsIn(dirs);
+}
+
+QVariantList Launcher::skillsIn(const QString &projectClaude, const QString &homeClaude) {
+    QVariantList out;
+    QSet<QString> seen;
+    auto addDir = [&](const QString &dir, const QString &source, const QString &prefix) {
+        const QStringList names = QDir(dir).entryList(QDir::Dirs | QDir::NoDotAndDotDot, QDir::Name);
+        for (const QString &skill : names) {
+            const QString file = dir + "/" + skill + "/SKILL.md";
+            const QString name = prefix + skill;
+            if (!QFileInfo::exists(file) || seen.contains(name))
+                continue;
+            seen.insert(name);
+            out << QVariantMap{{"name", name}, {"hint", describe(file)}, {"file", file},
+                               {"source", source}, {"custom", source == "project" || source == "yours"}};
+        }
+    };
+    if (!projectClaude.isEmpty())
+        addDir(projectClaude + "/skills", "project", {});
+    addDir(homeClaude + "/skills", "yours", {});
+    // Skills synced from your Claude account live one folder deeper.
+    const QString synced = homeClaude + "/skills/synced";
+    for (const QString &bucket : QDir(synced).entryList(QDir::Dirs | QDir::NoDotAndDotDot, QDir::Name))
+        addDir(synced + "/" + bucket, "anthropic", {});
+    // Installed plugins (not everything in a marketplace).
+    QFile f(homeClaude + "/plugins/installed_plugins.json");
+    if (f.open(QIODevice::ReadOnly)) {
+        const QJsonObject plugins = QJsonDocument::fromJson(f.readAll()).object().value("plugins").toObject();
+        for (auto it = plugins.begin(); it != plugins.end(); ++it) {
+            const QString plugin = it.key().section('@', 0, 0);
+            const QJsonArray installs = it.value().toArray();
+            if (!installs.isEmpty())
+                addDir(installs.last().toObject().value("installPath").toString() + "/skills", "plugin", plugin + ":");
+        }
+    }
+    return out;
+}
+
+QVariantList Launcher::skills(const QString &folder) const {
+    return skillsIn(folder.isEmpty() ? QString() : QDir(folder).filePath(".claude"), QDir::homePath() + "/.claude");
 }

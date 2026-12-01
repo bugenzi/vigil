@@ -39,6 +39,22 @@ ApplicationWindow {
     // The folder the open chat runs in. It stays put after "New chat", so a
     // new chat starts in the same project.
     property string folder: ""
+    onFolderChanged: reloadSkills()
+
+    // Every skill Claude can use in this folder (see Launcher::skills).
+    property var skills: []
+    function reloadSkills() { skills = launcher.skills(folder) }
+    // The skill called `name` ("/name", "plugin:name" and "prefix:name"
+    // all work), or null when it is not a skill on this machine.
+    function skillInfo(name) {
+        name = (name || "").replace(/^\//, "");
+        if (!name)
+            return null;
+        let hit = skills.find(s => s.name === name);
+        if (!hit && name.includes(":"))
+            hit = skills.find(s => s.name === name.split(":").pop());
+        return hit || null;
+    }
     // Session id we are waiting to appear after starting a new chat.
     property string pendingSession: ""
     property bool startPicked: false
@@ -87,7 +103,10 @@ ApplicationWindow {
         }
     }
 
-    Component.onCompleted: pickStartChat()
+    Component.onCompleted: {
+        reloadSkills();
+        pickStartChat();
+    }
 
     function pickStartChat() {
         if (startPicked || sessions.sessions.length === 0)

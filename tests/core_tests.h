@@ -1,11 +1,16 @@
 #pragma once
 
+#include <QClipboard>
 #include <QDir>
+#include <QGuiApplication>
+#include <QImage>
 #include <QFile>
 #include <QTemporaryDir>
 #include <QtTest>
 
+#include "chat.h"
 #include "launcher.h"
+#include "voice.h"
 #include "theme.h"
 #include "translator.h"
 
@@ -36,11 +41,77 @@ private slots:
         QVERIFY(translator.translate("Main", "Save").isNull());
     }
 
+    void pastedImageIsSavedAsFile() {
+        QTemporaryDir dir;
+        Launcher launcher;
+        QImage image(4, 3, QImage::Format_RGB32);
+        image.fill(Qt::red);
+        QGuiApplication::clipboard()->setImage(image);
+        QVERIFY(launcher.clipboardHasImage());
+        const QString first = launcher.pasteImage(dir.path());
+        const QString second = launcher.pasteImage(dir.path());
+        QVERIFY(!first.isEmpty());
+        QVERIFY(first != second);  // two quick pastes never overwrite
+        QCOMPARE(QImage(first).size(), QSize(4, 3));
+        QVERIFY(!QFile::exists(first + ".part"));
+        QVERIFY(launcher.isImage(first));
+        QVERIFY(!launcher.isImage("/tmp/notes.txt"));
+
+        QGuiApplication::clipboard()->setText("just words");
+        QVERIFY(!launcher.clipboardHasImage());
+        QVERIFY(launcher.pasteImage(dir.path()).isEmpty());
+    }
+
+    void ownCommandsAndSkillsAreListed() {
+        QTemporaryDir project, home;
+        auto put = [](const QString &path, const QByteArray &text) {
+            QDir().mkpath(QFileInfo(path).path());
+            QFile f(path);
+            QVERIFY(f.open(QIODevice::WriteOnly));
+            f.write(text);
+        };
+        put(project.path() + "/commands/ship.md", "---\ndescription: \"Ship it\"\n---\nDo it.\n");
+        put(project.path() + "/commands/git/tidy.md", "# Tidy the branch\n");
+        put(home.path() + "/commands/ship.md", "---\ndescription: Mine\n---\n");
+        put(home.path() + "/skills/notes/SKILL.md", "---\nname: notes\ndescription: Take notes\n---\n");
+        const QVariantList list = Launcher::commandsIn({project.path(), home.path()});
+        QCOMPARE(list.size(), 3);
+        QCOMPARE(list[0].toMap().value("name").toString(), QString("/git:tidy"));
+        QCOMPARE(list[0].toMap().value("hint").toString(), QString("Tidy the branch"));
+        QCOMPARE(list[1].toMap().value("name").toString(), QString("/ship"));
+        QCOMPARE(list[1].toMap().value("hint").toString(), QString("Ship it"));
+        QCOMPARE(list[2].toMap().value("name").toString(), QString("/notes"));
+        QCOMPARE(list[2].toMap().value("hint").toString(), QString("Take notes"));
+    }
     void editorOpensNvimAtLine() {
         const auto command = Launcher::editorCommand("nvim", "/tmp/a.cpp", 12);
         QCOMPARE(command, (QStringList{"xdg-terminal-exec", "--app-id=org.omarchy.nvim", "-e", "nvim", "+12", "/tmp/a.cpp"}));
         QCOMPARE(Launcher::editorCommand("code", "/tmp/a.cpp", 3), (QStringList{"code", "-g", "/tmp/a.cpp:3"}));
         QCOMPARE(Launcher::editorCommand("nvim", "/tmp/a.cpp", 0).last(), QString("/tmp/a.cpp"));
+    }
+
+    void voiceReadsSuperwhisperPhase() {
+        QCOMPARE(Voice::phaseFromStatus("{\"phase\":\"idle\"}"), QString("idle"));
+        QCOMPARE(Voice::phaseFromStatus("{\"phase\":\"recording\"}"), QString("recording"));
+        QCOMPARE(Voice::phaseFromStatus("{\"phase\":\"transcribing\"}"), QString("processing"));
+        QCOMPARE(Voice::phaseFromStatus("not json"), QString("idle"));
+    }
+
+    void voiceWithoutSuperwhisperSaysSo() {
+        Voice voice(nullptr, "/nonexistent/superwhisper");
+        voice.toggle();
+        QVERIFY(!voice.listening());
+        QTRY_VERIFY(!voice.available());
+    }
+
+    void plainWordsAddsAnInstruction() {
+        Chat chat(nullptr, "/bin/true");
+        QVERIFY(!chat.arguments("", "hi").contains("--append-system-prompt"));
+        chat.setPlainWords(true);
+        const QStringList args = chat.arguments("", "hi");
+        const int at = args.indexOf("--append-system-prompt");
+        QVERIFY(at > 0);
+        QCOMPARE(args.value(at + 1), Chat::plainWordsPrompt());
     }
 
 private:

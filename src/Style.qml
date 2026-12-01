@@ -2,8 +2,9 @@ pragma Singleton
 
 import QtCore
 import QtQuick
+import QtQuick.Controls
 
-// Shared look for War Room: one place for colours, fonts, and sizes, tuned
+// Shared look for Vigil: one place for colours, fonts, and sizes, tuned
 // for calm, easy reading (the app is built for a dyslexic reader first).
 QtObject {
     id: style
@@ -11,11 +12,24 @@ QtObject {
     // Remembered between runs.
     property Settings settings: Settings {
         category: "look"
-        property int fontSize: 16
+        property int fontSize: 15
         property bool codeFontEverywhere: false
         property bool wrapDiff: true
         property bool sidebarOpen: true
         property real chatSplit: 0.55
+        // Bumped when the defaults change, so old saved values move once.
+        property int version: 0
+
+        // 16 px felt big on small laptops and 14 px a little small, so the
+        // default is now 15 px. People still on an old default move once;
+        // a size picked on purpose is kept.
+        Component.onCompleted: {
+            if (version < 3) {
+                if (fontSize === 16 || fontSize === 14)
+                    fontSize = 15;
+                version = 3;
+            }
+        }
     }
 
     // The first reading-friendly family that is installed wins.
@@ -31,32 +45,192 @@ QtObject {
     readonly property string codeFont: "JetBrainsMono Nerd Font"
     readonly property string uiFont: settings.codeFontEverywhere ? codeFont : readingFont
 
-    // Sizes follow the user's chosen base size (13–24 px).
+    // Sizes follow the user's chosen base size (13–24 px). Tuned to stay
+    // readable but compact on a 14-inch laptop at 1.5× scale.
     readonly property int base: settings.fontSize
-    readonly property int small: Math.max(12, Math.round(base * 0.875))
-    readonly property int title: Math.round(base * 1.2)
+    readonly property int small: Math.max(12, Math.round(base * 0.86))
+    readonly property int title: Math.round(base * 1.15)
     readonly property int code: Math.max(12, base - 1)
-    readonly property real lineHeight: 1.45
+    readonly property real lineHeight: 1.4
     readonly property real letterSpacing: 0.3
-    readonly property int rowHeight: Math.max(36, Math.round(base * 2.5))
-    readonly property int gap: Math.round(base * 0.75)
-    readonly property int pad: base
+    // Heights and spaces sit on a 4 px grid, so edges line up across panes.
+    function grid(v) { return Math.round(v / 4) * 4 }
+    readonly property int rowHeight: Math.max(32, grid(base * 2.4))
+    readonly property int buttonHeight: Math.max(28, grid(base * 2))
+    // The one height every pane's top bar shares.
+    readonly property int barHeight: buttonHeight + 16
+    readonly property int gap: base >= 20 ? 12 : 8
+    readonly property int pad: base >= 18 ? 16 : 12
+    // Corners follow the desktop (theme.radius), capped so small things
+    // don't turn into pills.
+    readonly property int radius: Math.min(8, theme.radius)
+    readonly property int radiusSmall: Math.min(6, theme.radius)
+    // How long hover and selection changes take: quick, but not a jump.
+    readonly property int fast: 140
+    readonly property int sidebarWidth: Math.round(base * 15)
+
+    // Scrolling. One wheel notch moves about three lines; a touchpad moves
+    // the content exactly as far as the fingers did.
+    readonly property int wheelStep: Math.round(base * lineHeight * 3)
+    readonly property real flickDeceleration: 4000
+    readonly property real maxFlickVelocity: 5000
+    readonly property int scrollBarWidth: 8
+
+    // The furthest a Flickable may scroll each way, margins included.
+    function minY(f) { return f.originY - f.topMargin }
+    function maxY(f) { return Math.max(minY(f), f.originY + f.contentHeight + f.bottomMargin - f.height) }
+    function minX(f) { return f.originX - f.leftMargin }
+    function maxX(f) { return Math.max(minX(f), f.originX + f.contentWidth + f.rightMargin - f.width) }
+
+    // Scrolls `f` to `y`, gliding with `anim` (a NumberAnimation on
+    // contentY) or jumping straight there.
+    function scrollTo(f, anim, y, glide) {
+        y = Math.max(minY(f), Math.min(maxY(f), y));
+        if (!glide || !anim) {
+            if (anim)
+                anim.stop();
+            f.contentY = y;
+            return y;
+        }
+        anim.to = y;
+        anim.restart();
+        return y;
+    }
+    // Adds to where a glide is already heading, so fast wheel turns add up
+    // instead of restarting from wherever the glide happened to be.
+    function scrollBy(f, anim, dy, glide) {
+        const from = anim && anim.running ? anim.to : f.contentY;
+        return scrollTo(f, anim, from + dy, glide);
+    }
+
+    // The deepest Flickable under (x, y) in `f` that can still scroll by
+    // `dy`, such as a long tool output box; null when there is none.
+    function innerScroller(f, x, y, dy) {
+        let item = f.contentItem;
+        let p = f.mapToItem(item, x, y);
+        let found = null;
+        for (let depth = 0; depth < 40; ++depth) {
+            const child = item.childAt(p.x, p.y);
+            if (!child)
+                break;
+            p = item.mapToItem(child, p.x, p.y);
+            item = child;
+            if (item.flickableDirection !== undefined && item.interactive && item.contentHeight > item.height + 1) {
+                const room = dy > 0 ? maxY(item) - item.contentY : item.contentY - minY(item);
+                if (room > 0.5)
+                    found = item;
+            }
+        }
+        return found;
+    }
+
+    // One wheel or touchpad event for `f`, handled the same way in every
+    // list. Returns how far it moved vertically.
+    function wheel(f, anim, event) {
+        const pixel = event.pixelDelta;
+        const touchpad = pixel.x !== 0 || pixel.y !== 0;
+        let dx = touchpad ? -pixel.x : -event.angleDelta.x / 120 * wheelStep;
+        let dy = touchpad ? -pixel.y : -event.angleDelta.y / 120 * wheelStep;
+        if ((event.modifiers & Qt.ShiftModifier) && dx === 0) {
+            dx = dy;
+            dy = 0;
+        }
+        if (dy !== 0) {
+            const inner = innerScroller(f, event.x, event.y, dy);
+            if (inner) {
+                inner.contentY = Math.max(minY(inner), Math.min(maxY(inner), inner.contentY + dy));
+                return 0;
+            }
+        }
+        if (dx !== 0 && f.contentWidth > f.width)
+            f.contentX = Math.max(minX(f), Math.min(maxX(f), f.contentX + dx));
+        if (dy === 0)
+            return 0;
+        scrollBy(f, anim, dy, !touchpad);
+        return dy;
+    }
 
     function grow() { settings.fontSize = Math.min(24, settings.fontSize + 1) }
     function shrink() { settings.fontSize = Math.max(13, settings.fontSize - 1) }
 
-    // Colours. Dark and calm; the accent comes from the Omarchy theme.
-    readonly property color window: "#101315"
-    readonly property color panel: "#15191c"
-    readonly property color raised: "#1c2125"
-    readonly property color hover: "#232a2f"
-    readonly property color line: "#2a3136"
-    readonly property color selected: "#252d33"
-    readonly property color button: "#262d32"
-    readonly property color buttonHover: "#313a40"
-    readonly property color text: "#e7eaec"
-    readonly property color dim: "#a9b1b8"
-    readonly property color faint: "#7f8a92"
+    // A scroll bar that is always there when the content is longer than the
+    // view, wide enough to grab, and calm: brighter while hovered or held.
+    // Use as `ScrollBar.vertical: Style.CalmScrollBar {}`.
+    component CalmScrollBar: ScrollBar {
+        id: bar
+        policy: ScrollBar.AsNeeded
+        minimumSize: 0.06
+        padding: 2
+        hoverEnabled: true
+        contentItem: Rectangle {
+            implicitWidth: 8
+            implicitHeight: 8
+            radius: 4
+            visible: bar.size < 1.0
+            color: bar.pressed ? "#c9d0d5" : bar.hovered ? "#a9b1b8" : "#6b767e"
+            opacity: bar.pressed || bar.hovered || bar.active ? 0.95 : 0.6
+            Behavior on opacity { NumberAnimation { duration: 150 } }
+        }
+        background: Rectangle {
+            implicitWidth: 12
+            implicitHeight: 12
+            visible: bar.size < 1.0
+            color: bar.hovered || bar.pressed ? "#1c2125" : "transparent"
+        }
+    }
+
+    // Takes over the mouse wheel and touchpad for one list, so every list
+    // scrolls the same way and inner boxes don't trap the wheel. Declare it
+    // inside the list: `Style.WheelArea { flick: list }`. `glide` is the
+    // animation keys can reuse with Style.scrollTo().
+    component WheelArea: MouseArea {
+        id: area
+        property Flickable flick: null
+        // Vertical distance of the last wheel step (negative is up).
+        signal scrolled(real dy)
+        readonly property NumberAnimation glide: NumberAnimation {
+            target: area.flick
+            property: "contentY"
+            duration: 180
+            easing.type: Easing.OutCubic
+            onFinished: if (area.flick) area.flick.returnToBounds()
+        }
+        z: 100
+        acceptedButtons: Qt.NoButton
+        hoverEnabled: false
+        Component.onCompleted: if (flick) parent = flick
+        anchors.fill: parent
+        onWheel: event => {
+            if (!flick)
+                return;
+            area.scrolled(Style.wheel(flick, glide, event));
+        }
+    }
+
+    // Colours. Dark and calm; the accent comes from the Omarchy theme and is
+    // kept for the few things that matter: the selection, the main button,
+    // and what Claude is working on. Surfaces step up in small amounts
+    // instead of being boxed in, and dividers are 1 px hairlines.
+    readonly property color window: "#0e1113"
+    readonly property color panel: "#13171a"
+    readonly property color raised: "#191e22"
+    readonly property color hover: "#1d2327"
+    readonly property color line: "#232a2f"
+    readonly property color hairline: "#1f2529"
+    readonly property color selected: "#20272c"
+    readonly property color button: "#1b2024"
+    readonly property color buttonHover: "#252c31"
+    readonly property color text: "#e6e9eb"
+    readonly property color dim: "#a5aeb5"
+    readonly property color faint: "#7d8890"
+
+    // The graph: a slightly deeper canvas, soft grey links, and muted
+    // folder colours that never carry meaning alone (the legend names them).
+    readonly property color graphBg: "#0b0e10"
+    readonly property color graphLink: "#77828a"
+    readonly property color graphLabel: "#bcc4ca"
+    readonly property var groupColors: ["#7ea6d8", "#86c29b", "#d6b07a", "#b59ad6", "#d68f9e", "#78c2c2", "#c4c47c", "#9fb0c2"]
+    readonly property color groupNeutral: "#98a2a9"
 
     readonly property color removedBg: "#3a1d1f"
     readonly property color removedBar: "#e5534b"
@@ -123,6 +297,61 @@ QtObject {
         const i = path.lastIndexOf("/");
         return i >= 0 ? path.slice(i + 1) : path;
     }
+    // Markdown headings render far bigger than body text, which shouts and
+    // breaks the reading rhythm. Turn them into bold lines of normal size,
+    // leaving fenced code blocks alone.
+    function calmMarkdown(md) {
+        if (!md)
+            return "";
+        let inCode = false;
+        return md.split("\n").map(line => {
+            if (/^\s*(```|~~~)/.test(line)) {
+                inCode = !inCode;
+                return line;
+            }
+            if (inCode)
+                return line;
+            const m = /^\s{0,3}#{1,6}\s+(.*?)\s*#*\s*$/.exec(line);
+            return m && m[1] ? "**" + m[1] + "**" : line;
+        }).join("\n");
+    }
+
+    // Splits Markdown into text parts and fenced code blocks, so code can be
+    // shown in its own box with a Copy button, like the Claude app.
+    // Returns [{ kind: "text", text }, { kind: "code", lang, text }].
+    function splitMarkdown(md) {
+        const parts = [];
+        if (!md)
+            return parts;
+        let text = [], code = null, fence = "";
+        const flushText = () => {
+            const t = text.join("\n").trim();
+            if (t)
+                parts.push({ kind: "text", text: t });
+            text = [];
+        };
+        for (const line of md.split("\n")) {
+            const open = /^\s*(```+|~~~+)\s*([\w+#.-]*)/.exec(line);
+            if (code === null && open) {
+                flushText();
+                fence = open[1];
+                code = { kind: "code", lang: open[2] || "", lines: [] };
+            } else if (code !== null && line.trim().startsWith(fence) && line.trim().replace(/[`~]/g, "") === "") {
+                parts.push({ kind: "code", lang: code.lang, text: code.lines.join("\n") });
+                code = null;
+            } else if (code !== null) {
+                code.lines.push(line);
+            } else {
+                text.push(line);
+            }
+        }
+        // A reply still being written can end inside a code block.
+        if (code !== null)
+            parts.push({ kind: "code", lang: code.lang, text: code.lines.join("\n") });
+        flushText();
+        return parts;
+    }
+
     function dirName(path) {
         const i = path.lastIndexOf("/");
         return i > 0 ? path.slice(0, i) : "";

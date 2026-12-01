@@ -8,7 +8,9 @@ QuietButton {
     property string label: ""
     property var options: []
     property string value: ""
+    property string tip: ""
     signal picked(string value)
+    readonly property bool menuOpen: menu.visible
 
     compact: true
     text: {
@@ -17,6 +19,9 @@ QuietButton {
                 return label + ": " + o.text + "  ▾";
         return label + "  ▾";
     }
+    ToolTip.visible: hovered && tip !== "" && !menu.visible
+    ToolTip.delay: 500
+    ToolTip.text: tip
     onClicked: menu.open()
 
     Menu {

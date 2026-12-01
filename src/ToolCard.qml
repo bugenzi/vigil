@@ -71,7 +71,7 @@ Rectangle {
                     color: Style.text
                     font.family: Style.uiFont
                     font.pixelSize: Style.small
-                    font.weight: Font.DemiBold
+                    font.weight: Font.Medium
                     font.letterSpacing: Style.letterSpacing
                 }
                 MouseArea {
@@ -82,7 +82,7 @@ Rectangle {
                     onClicked: win.showFile(card.filePath)
                     ToolTip.visible: containsMouse
                     ToolTip.delay: 500
-                    ToolTip.text: qsTr("Show changes in %1").arg(Style.shortPath(card.filePath))
+                    ToolTip.text: qsTr("Show what Claude changed in %1, and why").arg(Style.shortPath(card.filePath))
                 }
             }
 
@@ -107,7 +107,7 @@ Rectangle {
                 color: Style.removedBar
                 font.family: Style.uiFont
                 font.pixelSize: Style.small
-                font.weight: Font.DemiBold
+                font.weight: Font.Medium
             }
             Text {
                 visible: !card.done

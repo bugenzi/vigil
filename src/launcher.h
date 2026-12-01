@@ -1,6 +1,9 @@
 #pragma once
 
 #include <QObject>
+#include <QVariantList>
+
+class QQuickTextDocument;
 
 // Hands work to the rest of the desktop: the editor, a terminal, the
 // clipboard. Nothing here waits for the program it starts.
@@ -26,6 +29,27 @@ public:
     // Continues the chat in the real Claude Code CLI, in a terminal.
     Q_INVOKABLE bool resumeInTerminal(const QString &sessionId, const QString &directory, const QString &claude);
     Q_INVOKABLE void copy(const QString &text);
+
+    // Images for the message box. A picture on the clipboard is saved as a
+    // PNG under ~/.cache/vigil/images (so Claude can read it from a path,
+    // like the CLI does with pasted images) and its path returned, or ""
+    // when the clipboard holds no picture.
+    Q_INVOKABLE QString pasteImage(const QString &directory = {});
+    Q_INVOKABLE bool clipboardHasImage() const;
+    // True for file names Claude can look at as pictures.
+    Q_INVOKABLE bool isImage(const QString &path) const;
+
+    // Selectable text (TextEdit) has no line-height setting, unlike Text,
+    // and roomy lines matter for reading. Sets every block of the document
+    // to `percent` line height; does nothing when already set, so it is
+    // safe to call whenever the text changes.
+    Q_INVOKABLE void spaceLines(QQuickTextDocument *document, int percent) const;
+
+    // Your own Claude Code commands and skills, for the "/" menu: from
+    // <folder>/.claude and ~/.claude, each {name: "/x", hint: "..."}.
+    // The folder's own win over yours when names clash.
+    Q_INVOKABLE QVariantList claudeCommands(const QString &folder) const;
+    static QVariantList commandsIn(const QStringList &claudeDirs);
 
 signals:
     void errorChanged();

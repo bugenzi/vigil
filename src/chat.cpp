@@ -71,6 +71,27 @@ void Chat::setModel(const QString &model) {
     emit settingsChanged();
 }
 
+void Chat::setEffort(const QString &effort) {
+    if (effort == m_effort)
+        return;
+    m_effort = effort;
+    emit settingsChanged();
+}
+
+void Chat::setPlainWords(bool on) {
+    if (on == m_plainWords)
+        return;
+    m_plainWords = on;
+    emit settingsChanged();
+}
+
+QString Chat::plainWordsPrompt() {
+    return QStringLiteral(
+        "The user is dyslexic. Write replies in short, plain sentences and common words. "
+        "Put the answer first. Use short lists instead of long paragraphs. "
+        "Keep code, file names and commands exact.");
+}
+
 void Chat::setStatus(const QString &status) {
     if (status == m_status)
         return;
@@ -108,6 +129,10 @@ QStringList Chat::arguments(const QString &sessionId, const QString &text) const
         args << "--resume" << sessionId;
     if (!m_model.isEmpty())
         args << "--model" << m_model;
+    if (!m_effort.isEmpty())
+        args << "--effort" << m_effort;
+    if (m_plainWords)
+        args << "--append-system-prompt" << plainWordsPrompt();
     return args;
 }
 
@@ -159,7 +184,7 @@ void Chat::startNext() {
 void Chat::start(const QString &sessionId, const QString &cwd, const QString &text) {
     setError({});
     if (m_claude.isEmpty()) {
-        setError(tr("Claude Code was not found. Install it, then restart War Room."));
+        setError(tr("Claude Code was not found. Install it, then restart Vigil."));
         emit sendFailed(text);
         return;
     }

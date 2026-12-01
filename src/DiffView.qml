@@ -7,6 +7,7 @@ import QtQuick.Layouts
 // Clicking a line opens the editor right there.
 Rectangle {
     id: view
+    objectName: "diffView"
     color: Style.window
 
     property var file: null
@@ -121,10 +122,10 @@ Rectangle {
         spacing: 0
         visible: view.file !== null
 
-        // ---- File header.
+        // ---- File header: one line (a second only for the staged switch).
         Rectangle {
             Layout.fillWidth: true
-            Layout.preferredHeight: head.implicitHeight + 16
+            Layout.preferredHeight: head.implicitHeight + 10
             color: Style.panel
 
             ColumnLayout {
@@ -133,8 +134,8 @@ Rectangle {
                 anchors.right: parent.right
                 anchors.verticalCenter: parent.verticalCenter
                 anchors.leftMargin: Style.pad
-                anchors.rightMargin: 10
-                spacing: 6
+                anchors.rightMargin: 8
+                spacing: 4
 
                 RowLayout {
                     Layout.fillWidth: true
@@ -146,7 +147,7 @@ Rectangle {
                         lastIsFile: true
                         base: repo.root
                         showBase: false
-                        maxParts: 4
+                        maxParts: 3
                         tip: qsTr("Click a folder to open a terminal, or the file to edit it")
                         onSegmentClicked: full => {
                             if (view.file && full === view.file.absPath)
@@ -155,6 +156,16 @@ Rectangle {
                                 launcher.openTerminal(full);
                         }
                     }
+                    // Words and marks, not just colours.
+                    Text {
+                        text: "−" + view.removedCount + "  +" + view.addedCount
+                        color: Style.dim
+                        font.family: Style.codeFont
+                        font.pixelSize: Style.small
+                        HoverHandler { id: countHover }
+                        ToolTip.visible: countHover.hovered
+                        ToolTip.text: qsTr("Removed %1, added %2 lines").arg(view.removedCount).arg(view.addedCount)
+                    }
                     QuietButton {
                         compact: true
                         text: qsTr("Open in editor")
@@ -162,57 +173,30 @@ Rectangle {
                     }
                 }
 
-                Flow {
-                    Layout.fillWidth: true
-                    spacing: Style.gap
-
-                    // Words, not just colours.
-                    Row {
-                        spacing: 6
-                        Rectangle { width: 4; height: 16; color: Style.removedBar; anchors.verticalCenter: parent.verticalCenter }
-                        Text {
-                            text: qsTr("Removed %1").arg(view.removedCount)
-                            color: Style.dim
-                            font.family: Style.uiFont
-                            font.pixelSize: Style.small
-                            font.letterSpacing: Style.letterSpacing
-                        }
-                    }
-                    Row {
-                        spacing: 6
-                        Rectangle { width: 4; height: 16; color: Style.addedBar; anchors.verticalCenter: parent.verticalCenter }
-                        Text {
-                            text: qsTr("Added %1").arg(view.addedCount)
-                            color: Style.dim
-                            font.family: Style.uiFont
-                            font.pixelSize: Style.small
-                            font.letterSpacing: Style.letterSpacing
-                        }
-                    }
-                    // Only when the file is partly staged.
-                    SegmentedSwitch {
-                        visible: view.mixed
-                        current: view.mode
-                        options: [
-                            { key: "all", label: qsTr("All") },
-                            { key: "staged", label: qsTr("Staged") },
-                            { key: "unstaged", label: qsTr("Not staged") }
-                        ]
-                        onPicked: key => view.mode = key
-                    }
+                // Only when the file is partly staged.
+                SegmentedSwitch {
+                    visible: view.mixed
+                    current: view.mode
+                    options: [
+                        { key: "all", label: qsTr("All") },
+                        { key: "staged", label: qsTr("Staged") },
+                        { key: "unstaged", label: qsTr("Not staged") }
+                    ]
+                    onPicked: key => view.mode = key
                 }
             }
             Rectangle {
                 anchors.bottom: parent.bottom
                 width: parent.width
                 height: 1
-                color: Style.line
+                color: Style.hairline
             }
         }
 
         // ---- The lines.
         ListView {
             id: list
+            objectName: "diffList"
             Layout.fillWidth: true
             Layout.fillHeight: true
             clip: true
@@ -222,12 +206,21 @@ Rectangle {
             keyNavigationEnabled: false
             highlightMoveDuration: 0
             boundsBehavior: Flickable.StopAtBounds
+            flickDeceleration: Style.flickDeceleration
+            maximumFlickVelocity: Style.maxFlickVelocity
+            // Lines hold no state of their own, so they are safe to reuse.
+            reuseItems: true
             bottomMargin: 8
             readonly property bool wrap: Style.settings.wrapDiff
             flickableDirection: wrap ? Flickable.VerticalFlick : Flickable.HorizontalAndVerticalFlick
             contentWidth: wrap ? width : Math.max(width, Math.round(codeMetrics.averageCharacterWidth * (view.longest + 2)) + Style.code * 14)
-            ScrollBar.vertical: ScrollBar {}
-            ScrollBar.horizontal: ScrollBar { visible: !list.wrap }
+            ScrollBar.vertical: Style.CalmScrollBar {}
+            ScrollBar.horizontal: Style.CalmScrollBar { visible: !list.wrap }
+
+            Style.WheelArea {
+                id: wheelArea
+                flick: list
+            }
 
             Keys.onPressed: event => {
                 const k = event.key;
@@ -248,9 +241,15 @@ Rectangle {
                 } else if (k === Qt.Key_E || k === Qt.Key_Return || k === Qt.Key_Enter) {
                     view.openAt(Math.max(0, list.currentIndex));
                 } else if (k === Qt.Key_PageDown) {
-                    list.contentY = Math.min(list.contentY + list.height * 0.9, Math.max(0, list.contentHeight - list.height));
+                    Style.scrollBy(list, wheelArea.glide, list.height * 0.85, true);
                 } else if (k === Qt.Key_PageUp) {
-                    list.contentY = Math.max(0, list.contentY - list.height * 0.9);
+                    Style.scrollBy(list, wheelArea.glide, -list.height * 0.85, true);
+                } else if (k === Qt.Key_Home) {
+                    view.moveTo(view.firstLine(0, 1));
+                    list.positionViewAtBeginning();
+                } else if (k === Qt.Key_End) {
+                    view.moveTo(view.firstLine(view.rows.length - 1, -1));
+                    list.positionViewAtEnd();
                 } else {
                     return;
                 }
@@ -269,13 +268,13 @@ Rectangle {
                     id: hunk
                     visible: slot.modelData.kind === "hunk"
                     width: parent.width
-                    height: visible ? hunkText.implicitHeight + (slot.index === 0 ? 12 : 24) : 0
+                    height: visible ? hunkText.implicitHeight + (slot.index === 0 ? 8 : 16) : 0
                     color: "transparent"
                     Rectangle {
                         anchors.left: parent.left
                         anchors.right: parent.right
                         anchors.bottom: parent.bottom
-                        height: hunkText.implicitHeight + 8
+                        height: hunkText.implicitHeight + 6
                         color: list.currentIndex === slot.index ? Style.tint(theme.accent, 0.18) : Style.hunkBg
                         border.width: list.activeFocus && list.currentIndex === slot.index ? 2 : 0
                         border.color: theme.accent

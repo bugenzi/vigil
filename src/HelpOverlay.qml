@@ -12,7 +12,7 @@ Popup {
     height: Math.min(parent.height - 48, content.implicitHeight + 2 * padding)
     modal: true
     focus: true
-    padding: 28
+    padding: 18
     Material.theme: Material.Dark
     Material.roundedScale: theme.radius
     Overlay.modal: Rectangle { color: "#b0080a0c" }
@@ -21,14 +21,14 @@ Popup {
     background: Rectangle {
         color: Style.panel
         radius: theme.radius
-        border.color: Style.line
+        border.color: Style.hairline
     }
 
     readonly property var groups: [
         { title: qsTr("Anywhere"), keys: [
             ["?", qsTr("Show or hide this help")],
             ["Ctrl+1", qsTr("Go to the chat")],
-            ["Ctrl+2", qsTr("Go to the changes")],
+            ["Ctrl+2", qsTr("Go to the graph, work log or git")],
             ["Tab", qsTr("Next pane")],
             ["Ctrl+B", qsTr("Show or hide the chat list")],
             ["Ctrl+K", qsTr("Search chats")],
@@ -39,27 +39,52 @@ Popup {
             ["Q", qsTr("Quit")]
         ] },
         { title: qsTr("Chat list"), keys: [
-            ["J  K", qsTr("Next or previous chat")]
+            ["J  K", qsTr("Next or previous chat")],
+            ["PgUp  PgDn", qsTr("Scroll a page")],
+            ["Home  End", qsTr("Go to the top or the end")]
+        ] },
+        { title: qsTr("Chat"), keys: [
+            ["J  K", qsTr("Scroll a little")],
+            ["PgUp  PgDn", qsTr("Scroll a page")],
+            ["Home  End", qsTr("Go to the start or the latest")]
         ] },
         { title: qsTr("Writing"), keys: [
-            ["Enter", qsTr("Send")],
+            ["Enter", qsTr("Send. While Claude works, it waits in a queue.")],
             ["Shift+Enter", qsTr("New line")],
+            ["Shift+Tab", qsTr("Change mode: Auto, Accept edits, Plan")],
+            ["↑ / ↓", qsTr("Earlier messages you sent")],
+            ["Esc", qsTr("Stop Claude while it works")],
+            ["/", qsTr("Commands: /new, /stop, /plan, /model, /effort, /compact, /terminal, and your own skills")],
+            ["@", qsTr("Mention a file from the project")],
+            ["Ctrl+V", qsTr("Add the picture you copied")],
+            ["Ctrl+M", qsTr("Talk instead of typing")],
             ["Ctrl+Enter", qsTr("Commit, in the commit box")]
+        ] },
+        { title: qsTr("Map"), keys: [
+            ["G", qsTr("Big view: the graph fills the window")],
+            ["Esc", qsTr("Back from big view, or close the details")],
+            [qsTr("Scroll"), qsTr("Zoom in or out where the pointer is")],
+            [qsTr("Drag"), qsTr("Move around, or move a dot")],
+            [qsTr("Click"), qsTr("Show details for a dot")]
         ] },
         { title: qsTr("Changes"), keys: [
             ["J  K", qsTr("Next or previous line")],
             ["N  P", qsTr("Next or previous part")],
             ["]  [", qsTr("Next or previous file")],
             ["S", qsTr("Stage or unstage the file")],
-            ["E", qsTr("Open in editor")]
+            ["E", qsTr("Open in editor")],
+            ["Home  End", qsTr("First or last line")]
         ] }
     ]
 
     Flickable {
+        id: helpFlick
         anchors.fill: parent
         contentHeight: content.implicitHeight
         clip: true
         boundsBehavior: Flickable.StopAtBounds
+        ScrollBar.vertical: Style.CalmScrollBar {}
+        Style.WheelArea { flick: helpFlick }
 
         ColumnLayout {
             id: content
@@ -71,7 +96,7 @@ Popup {
                 color: Style.text
                 font.family: Style.uiFont
                 font.pixelSize: Style.title
-                font.weight: Font.DemiBold
+                font.weight: Font.Medium
                 font.letterSpacing: Style.letterSpacing
             }
 
@@ -80,14 +105,14 @@ Popup {
                 delegate: ColumnLayout {
                     required property var modelData
                     Layout.fillWidth: true
-                    Layout.topMargin: 6
-                    spacing: 4
+                    Layout.topMargin: 2
+                    spacing: 2
                     Text {
                         text: parent.modelData.title
                         color: Style.dim
                         font.family: Style.uiFont
                         font.pixelSize: Style.small
-                        font.weight: Font.DemiBold
+                        font.weight: Font.Medium
                         font.letterSpacing: Style.letterSpacing
                     }
                     Repeater {
@@ -98,15 +123,15 @@ Popup {
                             spacing: Style.gap
                             Item {
                                 Layout.preferredWidth: Style.base * 9
-                                Layout.preferredHeight: keyLabel.implicitHeight + 8
+                                Layout.preferredHeight: keyLabel.implicitHeight + 6
                                 Rectangle {
                                     anchors.left: parent.left
                                     anchors.verticalCenter: parent.verticalCenter
                                     width: keyLabel.implicitWidth + 16
-                                    height: keyLabel.implicitHeight + 6
+                                    height: keyLabel.implicitHeight + 4
                                     radius: Math.min(4, theme.radius)
                                     color: Style.raised
-                                    border.color: Style.line
+                                    border.color: Style.hairline
                                     Text {
                                         id: keyLabel
                                         anchors.centerIn: parent

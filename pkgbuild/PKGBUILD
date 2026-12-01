@@ -1,7 +1,10 @@
-pkgname=warroom
+pkgname=vigil
 pkgver=0.1.0
 pkgrel=1
-pkgdesc='Claude Code chats beside the git diff they produce'
+pkgdesc='Keep calm watch over Claude Code: what it did, why, and the diff'
+# Formerly War Room.
+conflicts=('warroom')
+replaces=('warroom')
 arch=('x86_64' 'aarch64')
 license=('MIT')
 depends=('qt6-base' 'qt6-declarative' 'qt6-wayland' 'git')
@@ -17,8 +20,8 @@ build() {
 
 package() {
   cd "$startdir/.."
-  install -Dm755 build/warroom "$pkgdir/usr/bin/warroom"
+  install -Dm755 build/vigil "$pkgdir/usr/bin/vigil"
   install -Dm644 LICENSE "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
-  install -Dm644 "$startdir/warroom.svg" "$pkgdir/usr/share/icons/hicolor/scalable/apps/warroom.svg"
-  install -Dm644 "$startdir/warroom.desktop" "$pkgdir/usr/share/applications/warroom.desktop"
+  install -Dm644 "$startdir/vigil.svg" "$pkgdir/usr/share/icons/hicolor/scalable/apps/vigil.svg"
+  install -Dm644 "$startdir/vigil.desktop" "$pkgdir/usr/share/applications/vigil.desktop"
 }

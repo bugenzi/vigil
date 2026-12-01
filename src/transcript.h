@@ -4,6 +4,7 @@
 #include <QDateTime>
 #include <QFileSystemWatcher>
 #include <QHash>
+#include <QSet>
 #include <QTimer>
 
 // One Claude Code chat, read from its .jsonl and followed live as lines are
@@ -14,6 +15,12 @@ class Transcript : public QAbstractListModel {
     Q_OBJECT
     Q_PROPERTY(QString file READ file NOTIFY loaded)
     Q_PROPERTY(QString sessionId READ sessionId NOTIFY loaded)
+    // True when the loaded log is a helper agent's (in <session>/subagents/).
+    // Its first "user" line is the task the main chat gave it, and it can't
+    // take messages: the CLI can't resume a helper agent.
+    Q_PROPERTY(bool isAgent READ isAgent NOTIFY loaded)
+    // For a helper agent: the main chat's log, so the UI can go back to it.
+    Q_PROPERTY(QString parentFile READ parentFile NOTIFY loaded)
     // The folder the chat runs in (newest "cwd" seen), or "".
     Q_PROPERTY(QString cwd READ cwd NOTIFY cwdChanged)
     Q_PROPERTY(QString title READ title NOTIFY titleChanged)
@@ -42,6 +49,49 @@ class Transcript : public QAbstractListModel {
     // Absolute path of the file whose edit is in flight right now, or "".
     Q_PROPERTY(QString activeFile READ activeFile NOTIFY workChanged)
 
+    // The graph: what Claude touched, as nodes and links, for the
+    // Obsidian-style view. Built from Read/Edit/MultiEdit/Write/NotebookEdit
+    // calls; sub-agent lines stay skipped. Updated with workChanged.
+    // Nodes, in first-seen order:
+    //   id        "turn:<n>" or "file:<absolute path>"
+    //   kind      "turn" | "file"
+    //   label     turn: the prompt's first line, at most 60 chars;
+    //             file: the file name
+    //   turn      int, 1-based turn number (turn nodes), else 0
+    //   path      absolute path (file nodes), else ""
+    //   dir       like fileSummary's dir (file nodes), else ""
+    //   group     first segment of dir ("src"), "" at the top or for turns;
+    //             the view colours nodes by it
+    //   reads     int, Read calls on this file
+    //   edits     int, Edit/MultiEdit/Write/NotebookEdit calls on this file
+    //   created   bool, the first change to this file was a Write
+    //   weight    int, number of links touching the node (for its size)
+    //   row       int, model row of the node's newest action (turn: the
+    //             user message row) for "Show in chat"
+    //   active    bool, a call on this file is in flight
+    //   timeMs    qint64, newest action time
+    // A turn is each real user prompt (not tool results, not notices).
+    // Links, one per (turn, file, action):
+    //   from      turn node id
+    //   to        file node id
+    //   action    "read" | "edit" | "create"
+    //   count     int, how many such calls in that turn
+    Q_PROPERTY(QVariantList graphNodes READ graphNodes NOTIFY workChanged)
+    Q_PROPERTY(QVariantList graphLinks READ graphLinks NOTIFY workChanged)
+
+    // Token usage from the assistant lines' message.usage:
+    //   contextTokens  int, newest assistant line's input_tokens +
+    //                  cache_read_input_tokens + cache_creation_input_tokens
+    //                  (how full the context window is right now)
+    //   contextLimit   int, 1000000 when the model id contains "[1m]",
+    //                  else 200000
+    //   outputTokens   int, sum of output_tokens over the chat
+    //   inputTokens    int, sum of the three input fields over the chat
+    //   model          newest message.model ("claude-opus-5-5"), or ""
+    //   turns          int, number of turns
+    // Lines repeated with the same message.id are counted once.
+    Q_PROPERTY(QVariantMap usage READ usage NOTIFY usageChanged)
+
 public:
     enum Role {
         KindRole = Qt::UserRole + 1, // "user" | "assistant" | "thinking" | "tool" | "notice"
@@ -67,12 +117,17 @@ public:
 
     QString file() const { return m_file; }
     QString sessionId() const { return m_sessionId; }
+    bool isAgent() const { return m_isAgent; }
+    QString parentFile() const;
     QString cwd() const { return m_cwd; }
     QString title() const { return m_title; }
     QStringList touchedFiles() const { return m_touched; }
     QVariantList fileSummary() const;
     QVariantList todos() const { return m_todos; }
     QString activeFile() const;
+    QVariantList graphNodes() const;
+    QVariantList graphLinks() const;
+    QVariantMap usage() const;
 
     int rowCount(const QModelIndex &parent = {}) const override;
     QVariant data(const QModelIndex &index, int role) const override;
@@ -98,6 +153,7 @@ signals:
     void countChanged();
     // Any change to fileSummary, todos or activeFile.
     void workChanged();
+    void usageChanged();
 
 private:
     void readMore();
@@ -113,11 +169,18 @@ private:
     QStringList m_touched;
     QVariantList m_todos;
     QString m_lastReason; // newest assistant text in the current turn
+    // Turn bookkeeping for the graph: each row's turn number (0 before the
+    // first prompt), and each turn's prompt row.
+    QList<int> m_rowTurn;
+    QList<int> m_turnRows;
+    QVariantMap m_usage;
+    QSet<QString> m_usageSeen; // message ids already counted
     qint64 m_offset = 0;
     QByteArray m_partial;
     // True while load() reads the whole file, so rows are added with one
     // model reset instead of a signal per row.
     bool m_bulk = false;
+    bool m_isAgent = false;
     QFileSystemWatcher m_watcher;
     QTimer m_poll;
 };

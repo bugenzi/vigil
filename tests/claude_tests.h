@@ -2,6 +2,9 @@
 
 #include <QDir>
 #include <QFile>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
 #include <QSignalSpy>
 #include <QTemporaryDir>
 #include <QtTest>
@@ -174,6 +177,51 @@ private slots:
         QCOMPARE(work.count(), 4);
     }
 
+    void helperAgentsNestUnderTheirChat() {
+        QTemporaryDir dir;
+        const QString project = dir.path() + "/-work-demo";
+        QDir().mkpath(project + "/main-1/subagents");
+        writeFile(project + "/main-1.jsonl", userLine("build it") + "\n");
+
+        // A helper agent: every line is a side chat, plus a small meta file.
+        auto line = [](const QString &type, const QJsonValue &content) {
+            QJsonObject o{{"type", type}, {"isSidechain", true}, {"uuid", type + "-1"},
+                          {"timestamp", "2026-01-02T03:04:05.000Z"}, {"cwd", "/work/demo"},
+                          {"message", QJsonObject{{"role", type}, {"content", content}}}};
+            return QJsonDocument(o).toJson(QJsonDocument::Compact) + "\n";
+        };
+        writeFile(project + "/main-1/subagents/agent-x1.jsonl",
+                  line("user", QString("Write the parser")) +
+                  line("assistant", QJsonArray{QJsonObject{{"type", "text"}, {"text", QString("Parser done.")}}}));
+        writeFile(project + "/main-1/subagents/agent-x1.meta.json",
+                  QJsonDocument(QJsonObject{{"description", "Parser for the logs"}, {"model", "sonnet"},
+                                            {"finished", true}}).toJson());
+
+        Sessions sessions(dir.path());
+        QCOMPARE(sessions.sessions().size(), 1);  // the helper is not a chat of its own
+        const QVariantList agents = sessions.sessions().first().toMap().value("agents").toList();
+        QCOMPARE(agents.size(), 1);
+        const QVariantMap agent = agents.first().toMap();
+        QCOMPARE(agent.value("id").toString(), QString("x1"));
+        QCOMPARE(agent.value("title").toString(), QString("Parser for the logs"));
+        QCOMPARE(agent.value("model").toString(), QString("sonnet"));
+        QVERIFY(agent.value("finished").toBool());
+        QVERIFY(!agent.value("live").toBool());
+
+        // Opening the helper's own log shows its lines, though they are side chats.
+        Transcript t;
+        t.load(agent.value("file").toString());
+        QVERIFY(t.isAgent());
+        QCOMPARE(t.rowCount(), 2);
+        QCOMPARE(t.get(1).value("text").toString(), QString("Parser done."));
+        QCOMPARE(QFileInfo(t.parentFile()).canonicalFilePath(), QFileInfo(project + "/main-1.jsonl").canonicalFilePath());
+
+        // The main chat still hides side-chat lines.
+        t.load(project + "/main-1.jsonl");
+        QVERIFY(!t.isAgent());
+        QVERIFY(t.parentFile().isEmpty());
+    }
+
     void sessionsListsProjects() {
         QTemporaryDir dir;
         QDir(dir.path()).mkpath("-work-demo");
@@ -234,6 +282,129 @@ private slots:
         QCOMPARE(chat.arguments("sid", "hi"),
                  (QStringList{"-p", "hi", "--output-format", "stream-json", "--verbose",
                               "--permission-mode", "plan", "--resume", "sid", "--model", "opus"}));
+    }
+
+    void chatPassesEffort() {
+        Chat chat(nullptr, "/bin/true");
+        chat.setEffort("high");
+        QVERIFY(chat.arguments("", "hi").join(' ').contains("--effort high"));
+    }
+
+    void graphBuildsNodesAndLinks() {
+        QTemporaryDir dir;
+        const QString file = dir.path() + "/g.jsonl";
+        QByteArray log;
+        log += userLine("first prompt") + "\n";
+        log += workTool("r1", "Read", R"({"file_path":"/work/demo/src/a.txt"})");
+        log += workTool("e1", "Edit", R"({"file_path":"/work/demo/src/a.txt","old_string":"x","new_string":"y"})");
+        log += workTool("w1", "Write", R"({"file_path":"/work/demo/new.txt","content":"hi"})");
+        log += userLine("second prompt") + "\n";
+        log += workTool("r2", "Read", R"({"file_path":"/work/demo/src/a.txt"})");
+        log += workTool("e2", "Edit", R"({"file_path":"/work/demo/src/a.txt","old_string":"y","new_string":"z"})");
+        log += workTool("e3", "Edit", R"({"file_path":"/work/demo/src/a.txt","old_string":"z","new_string":"w"})");
+        log += workTool("r3", "Read", R"({"file_path":"/work/demo/src/b.txt"})");
+        log += workTool("r4", "Read", R"({"file_path":""})");
+        writeFile(file, log);
+
+        Transcript t;
+        QSignalSpy work(&t, &Transcript::workChanged);
+        t.load(file);
+        QCOMPARE(work.count(), 1);
+
+        const QVariantList nodes = t.graphNodes();
+        QStringList ids;
+        for (const QVariant &n : nodes)
+            ids << n.toMap().value("id").toString();
+        QCOMPARE(ids, (QStringList{"turn:1", "file:/work/demo/src/a.txt", "file:/work/demo/new.txt", "turn:2",
+                                   "file:/work/demo/src/b.txt"}));
+
+        const QVariantMap turn1 = nodes.at(0).toMap();
+        QCOMPARE(turn1.value("kind").toString(), QString("turn"));
+        QCOMPARE(turn1.value("label").toString(), QString("first prompt"));
+        QCOMPARE(turn1.value("turn").toInt(), 1);
+        QCOMPARE(turn1.value("row").toInt(), 0);
+        QCOMPARE(turn1.value("weight").toInt(), 3);
+        QCOMPARE(nodes.at(3).toMap().value("turn").toInt(), 2);
+        QCOMPARE(nodes.at(3).toMap().value("weight").toInt(), 3);
+
+        const QVariantMap a = nodes.at(1).toMap();
+        QCOMPARE(a.value("kind").toString(), QString("file"));
+        QCOMPARE(a.value("label").toString(), QString("a.txt"));
+        QCOMPARE(a.value("dir").toString(), QString("src"));
+        QCOMPARE(a.value("group").toString(), QString("src"));
+        QCOMPARE(a.value("reads").toInt(), 2);
+        QCOMPARE(a.value("edits").toInt(), 3);
+        QVERIFY(!a.value("created").toBool());
+        QCOMPARE(a.value("weight").toInt(), 4);
+        QVERIFY(a.value("active").toBool()); // its newest calls have no result yet
+
+        const QVariantMap created = nodes.at(2).toMap();
+        QVERIFY(created.value("created").toBool());
+        QCOMPARE(created.value("group").toString(), QString(""));
+        QCOMPARE(created.value("edits").toInt(), 1);
+        QCOMPARE(created.value("weight").toInt(), 1);
+        QCOMPARE(nodes.at(4).toMap().value("reads").toInt(), 1);
+        QCOMPARE(nodes.at(4).toMap().value("edits").toInt(), 0);
+
+        const QVariantList links = t.graphLinks();
+        QCOMPARE(links.size(), 6);
+        const auto count = [&](const QString &from, const QString &to, const QString &action) {
+            for (const QVariant &l : links) {
+                const QVariantMap m = l.toMap();
+                if (m.value("from") == from && m.value("to") == to && m.value("action") == action)
+                    return m.value("count").toInt();
+            }
+            return -1;
+        };
+        QCOMPARE(count("turn:1", "file:/work/demo/src/a.txt", "read"), 1);
+        QCOMPARE(count("turn:1", "file:/work/demo/src/a.txt", "edit"), 1);
+        QCOMPARE(count("turn:1", "file:/work/demo/new.txt", "create"), 1);
+        QCOMPARE(count("turn:2", "file:/work/demo/src/a.txt", "read"), 1);
+        QCOMPARE(count("turn:2", "file:/work/demo/src/a.txt", "edit"), 2);
+        QCOMPARE(count("turn:2", "file:/work/demo/src/b.txt", "read"), 1);
+
+        // A live prompt starts a turn and is announced.
+        t.consumeLine(userLine("third prompt"));
+        QCOMPARE(t.graphNodes().size(), 6);
+        QCOMPARE(t.graphNodes().last().toMap().value("label").toString(), QString("third prompt"));
+    }
+
+    void usageSumsAndLimits() {
+        QTemporaryDir dir;
+        const QString file = dir.path() + "/u.jsonl";
+        QByteArray log;
+        log += userLine("go") + "\n";
+        log += usageLine("m1", "claude-opus-5-5", 10, 100, 1000, 5);
+        log += usageLine("m1", "claude-opus-5-5", 10, 100, 1000, 5); // repeated id
+        log += workTool("t1", "Bash", R"({"command":"ls"})");
+        log += usageLine("m2", "claude-opus-5-5", 20, 200, 2000, 7);
+        writeFile(file, log);
+
+        Transcript t;
+        QSignalSpy changed(&t, &Transcript::usageChanged);
+        t.load(file);
+        QCOMPARE(changed.count(), 1);
+        QVariantMap u = t.usage();
+        QCOMPARE(u.value("contextTokens").toInt(), 2220);
+        QCOMPARE(u.value("inputTokens").toInt(), 1110 + 2220);
+        QCOMPARE(u.value("outputTokens").toInt(), 12);
+        QCOMPARE(u.value("model").toString(), QString("claude-opus-5-5"));
+        QCOMPARE(u.value("contextLimit").toInt(), 200000);
+        QCOMPARE(u.value("turns").toInt(), 1);
+
+        t.consumeLine(usageLine("m3", "claude-opus-5-5[1m]", 1, 2, 3, 4).trimmed());
+        QCOMPARE(changed.count(), 2);
+        u = t.usage();
+        QCOMPARE(u.value("contextTokens").toInt(), 6);
+        QCOMPARE(u.value("contextLimit").toInt(), 1000000);
+        QCOMPARE(u.value("outputTokens").toInt(), 16);
+
+        t.load(QString());
+        u = t.usage();
+        QCOMPARE(u.value("contextTokens").toInt(), 0);
+        QCOMPARE(u.value("model").toString(), QString(""));
+        QCOMPARE(u.value("turns").toInt(), 0);
+        QVERIFY(t.graphNodes().isEmpty());
     }
 
     void chatConsumesEvents() {
@@ -386,6 +557,13 @@ private:
     static QByteArray workResult(const QByteArray &id, bool error) {
         return workLine(R"("type":"user","uuid":"r)" + id + R"(","message":{"content":[{"type":"tool_result","tool_use_id":")" + id +
                         "\"" + (error ? R"(,"is_error":true)" : "") + R"(,"content":"ok"}]})");
+    }
+    static QByteArray usageLine(const QByteArray &id, const QByteArray &model, int in, int cacheRead, int cacheNew, int out) {
+        return workLine(R"("type":"assistant","uuid":"u)" + id + R"(","message":{"id":")" + id + R"(","model":")" + model +
+                        R"(","content":[{"type":"text","text":"ok"}],"usage":{"input_tokens":)" + QByteArray::number(in) +
+                        R"(,"cache_read_input_tokens":)" + QByteArray::number(cacheRead) +
+                        R"(,"cache_creation_input_tokens":)" + QByteArray::number(cacheNew) +
+                        R"(,"output_tokens":)" + QByteArray::number(out) + "}}");
     }
     static QByteArray sampleLog() {
         const char *common = "\"timestamp\":\"2026-01-02T03:04:05.000Z\",\"cwd\":\"/work/demo\",\"sessionId\":\"abc-123\"";

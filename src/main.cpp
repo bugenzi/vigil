@@ -1,6 +1,9 @@
-// War Room — Claude Code chats beside the diff they produce.
+// Vigil — Claude Code chats beside the diff they produce.
 
+#include <QDir>
+#include <QFile>
 #include <QGuiApplication>
+#include <QStandardPaths>
 #include <QIcon>
 #include <QQmlApplicationEngine>
 #include <QQmlContext>
@@ -14,17 +17,28 @@
 #include "theme.h"
 #include "transcript.h"
 #include "translator.h"
+#include "voice.h"
 
 int main(int argc, char *argv[]) {
     QGuiApplication app(argc, argv);
-    app.setApplicationName("warroom");
-    app.setOrganizationName("warroom");
+    app.setApplicationName("vigil");
+    app.setOrganizationName("vigil");
+
+    // The app used to be called War Room. Carry its saved settings (text
+    // size, mode, message history) over once, so the rename resets nothing.
+    {
+        const QString config = QStandardPaths::writableLocation(QStandardPaths::GenericConfigLocation);
+        const QString now = config + "/vigil/vigil.conf";
+        const QString before = config + "/warroom/warroom.conf";
+        if (!QFile::exists(now) && QFile::exists(before) && QDir().mkpath(config + "/vigil"))
+            QFile::copy(before, now);
+    }
     app.setApplicationVersion("0.1.0");
 
-    // Matches the window to warroom.desktop, so the compositor (Wayland
+    // Matches the window to vigil.desktop, so the compositor (Wayland
     // app_id) and the launcher pick up the installed icon.
-    app.setDesktopFileName("warroom");
-    app.setWindowIcon(QIcon::fromTheme("warroom"));
+    app.setDesktopFileName("vigil");
+    app.setWindowIcon(QIcon::fromTheme("vigil"));
 
     QQuickStyle::setStyle("Material");
 
@@ -39,6 +53,7 @@ int main(int argc, char *argv[]) {
     Repo repo;
     Chat chat;
     Launcher launcher;
+    Voice voice;
 
     QQmlApplicationEngine engine;
     QObject::connect(&translator, &Translator::changed, &engine, &QQmlEngine::retranslate);
@@ -50,6 +65,7 @@ int main(int argc, char *argv[]) {
     context->setContextProperty("repo", &repo);
     context->setContextProperty("chat", &chat);
     context->setContextProperty("launcher", &launcher);
+    context->setContextProperty("voice", &voice);
     // A folder passed on the command line opens its newest chat first.
     context->setContextProperty("startFolder", app.arguments().value(1));
     engine.load(QUrl("qrc:/Main.qml"));

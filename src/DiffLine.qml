@@ -17,7 +17,7 @@ Rectangle {
     readonly property bool removed: kind === "removed"
     readonly property bool added: kind === "added"
 
-    implicitHeight: Math.max(Math.round(Style.code * 1.6), lineText.implicitHeight + 2)
+    implicitHeight: Math.max(Math.round(Style.code * 1.45), lineText.implicitHeight + 2)
     implicitWidth: lineText.x + lineText.implicitWidth + 12
     color: removed ? Style.removedBg : added ? Style.addedBg : "transparent"
 
@@ -28,7 +28,7 @@ Rectangle {
     }
 
     Rectangle {
-        width: 4
+        width: 3
         height: parent.height
         color: line.removed ? Style.removedBar : Style.addedBar
         visible: line.removed || line.added
@@ -87,7 +87,7 @@ Rectangle {
         wrapMode: line.wrap ? Text.Wrap : Text.NoWrap
         font.family: Style.codeFont
         font.pixelSize: Style.code
-        lineHeight: 1.3
+        lineHeight: 1.25
     }
 
     Rectangle {

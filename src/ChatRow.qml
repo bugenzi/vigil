@@ -20,7 +20,7 @@ Item {
 
     height: loader.item ? loader.item.implicitHeight + gapBelow : 0
     // More air before a new speaker, less between tool steps.
-    readonly property int gapBelow: kind === "tool" || kind === "thinking" ? 6 : Style.gap + 6
+    readonly property int gapBelow: kind === "tool" || kind === "thinking" ? 4 : Style.gap + 4
 
     Loader {
         id: loader
@@ -35,18 +35,29 @@ Item {
     Component {
         id: userView
         Rectangle {
-            implicitHeight: userCol.implicitHeight + 24
-            radius: Math.min(10, Math.max(4, theme.radius))
-            color: Style.tint(theme.accent, 0.10)
-            border.color: Style.tint(theme.accent, 0.30)
+            implicitHeight: userCol.implicitHeight + 14
+            radius: Style.radius
+            color: Style.raised
+            border.color: Style.hairline
+            // A thin accent edge marks your own words, beside the "You" label.
+            Rectangle {
+                x: 0
+                y: Style.radiusSmall
+                width: 2
+                height: parent.height - 2 * Style.radiusSmall
+                radius: 1
+                color: Style.tint(theme.accent, 0.85)
+            }
             Column {
                 id: userCol
-                x: 16
-                y: 12
-                width: parent.width - 32
-                spacing: 4
-                SpeakerLabel { text: qsTr("You") }
-                BodyText {
+                x: 12
+                y: 7
+                width: parent.width - 24
+                spacing: 2
+                // In a helper agent's log the first "user" message is the
+                // task the main chat gave it, not something you wrote.
+                SpeakerLabel { text: transcript.isAgent ? qsTr("Task from the main chat") : qsTr("You") }
+                SelectableText {
                     width: parent.width
                     text: row.body
                 }
@@ -57,34 +68,44 @@ Item {
     Component {
         id: assistantView
         Item {
-            implicitHeight: asstCol.implicitHeight + 8
+            implicitHeight: asstCol.implicitHeight + 4
             HoverHandler { id: asstHover }
             Column {
                 id: asstCol
                 x: 4
-                y: 4
+                y: 2
                 width: parent.width - 8
-                spacing: 4
-                RowLayout {
+                spacing: 2
+                // The name and a Copy button share one line, so the button
+                // never sits on top of the reply.
+                Item {
                     width: parent.width
-                    SpeakerLabel { text: qsTr("Claude") }
-                    Item { Layout.fillWidth: true }
+                    height: Math.max(nameLabel.implicitHeight, copyButton.implicitHeight)
+                    SpeakerLabel {
+                        id: nameLabel
+                        anchors.verticalCenter: parent.verticalCenter
+                        text: qsTr("Claude")
+                    }
                     QuietButton {
+                        id: copyButton
+                        anchors.right: parent.right
+                        anchors.verticalCenter: parent.verticalCenter
                         compact: true
+                        flat: true
                         text: qsTr("Copy")
-                        opacity: asstHover.hovered ? 1 : 0
-                        Behavior on opacity { NumberAnimation { duration: 120 } }
+                        opacity: asstHover.hovered || hovered ? 1 : 0.35
+                        Behavior on opacity { NumberAnimation { duration: Style.fast } }
+                        ToolTip.visible: hovered
+                        ToolTip.text: qsTr("Copy the whole reply. Or select any part with the mouse.")
                         onClicked: {
                             launcher.copy(row.body);
                             win.toast(qsTr("Copied"));
                         }
                     }
                 }
-                BodyText {
+                MarkdownView {
                     width: parent.width
-                    text: row.body
-                    textFormat: Text.MarkdownText
-                    onLinkActivated: link => Qt.openUrlExternally(link)
+                    markdown: row.body
                 }
             }
         }
@@ -94,7 +115,7 @@ Item {
         id: thinkingView
         Column {
             property bool open: false
-            spacing: 4
+            spacing: 2
             Text {
                 text: (parent.open ? "▾  " : "▸  ") + qsTr("Thinking…")
                 color: Style.faint
@@ -102,15 +123,15 @@ Item {
                 font.pixelSize: Style.small
                 font.letterSpacing: Style.letterSpacing
                 leftPadding: 4
-                topPadding: 4
-                bottomPadding: 4
+                topPadding: 2
+                bottomPadding: 2
                 MouseArea {
                     anchors.fill: parent
                     cursorShape: Qt.PointingHandCursor
                     onClicked: parent.parent.open = !parent.parent.open
                 }
             }
-            BodyText {
+            SelectableText {
                 visible: parent.open
                 width: parent.width
                 leftPadding: 16

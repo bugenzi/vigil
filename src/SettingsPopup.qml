@@ -11,7 +11,7 @@ Popup {
     width: Math.min(parent.width - 48, 460)
     modal: true
     focus: true
-    padding: 24
+    padding: 18
     Material.theme: Material.Dark
     Material.roundedScale: theme.radius
     Overlay.modal: Rectangle { color: "#b0080a0c" }
@@ -20,7 +20,7 @@ Popup {
     background: Rectangle {
         color: Style.panel
         radius: theme.radius
-        border.color: Style.line
+        border.color: Style.hairline
     }
 
     contentItem: ColumnLayout {
@@ -31,7 +31,7 @@ Popup {
             color: Style.text
             font.family: Style.uiFont
             font.pixelSize: Style.title
-            font.weight: Font.DemiBold
+            font.weight: Font.Medium
             font.letterSpacing: Style.letterSpacing
         }
 

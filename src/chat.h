@@ -22,6 +22,9 @@ class Chat : public QObject {
     // "" (Claude's default), "low", "medium", "high", "xhigh" or "max".
     // Passed as --effort.
     Q_PROPERTY(QString effort READ effort WRITE setEffort NOTIFY settingsChanged)
+    // Asks Claude to answer in short, plain words, through
+    // --append-system-prompt, for easier reading.
+    Q_PROPERTY(bool plainWords READ plainWords WRITE setPlainWords NOTIFY settingsChanged)
     // Absolute path of the claude executable, or "" when not found.
     Q_PROPERTY(QString claudePath READ claudePath CONSTANT)
     // Messages sent while Claude was busy, oldest first, waiting their turn.
@@ -41,6 +44,10 @@ public:
     void setModel(const QString &model);
     QString effort() const { return m_effort; }
     void setEffort(const QString &effort);
+    bool plainWords() const { return m_plainWords; }
+    void setPlainWords(bool on);
+    // The instruction "Plain words" adds; public for tests.
+    static QString plainWordsPrompt();
     QString claudePath() const { return m_claude; }
 
     // Finds claude on PATH, then in ~/.local/bin, ~/.claude/local, and mise's
@@ -92,6 +99,7 @@ private:
     QString m_permissionMode = QStringLiteral("auto");
     QString m_model;
     QString m_effort;
+    bool m_plainWords = false;
     QProcess m_process;
     QByteArray m_buffer;
     // Set by stop(), so a user-requested stop finishes quietly, not as an error.

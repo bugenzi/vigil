@@ -11,7 +11,8 @@ HEADERS += \
     src/sessions.h \
     src/theme.h \
     src/transcript.h \
-    src/translator.h
+    src/translator.h \
+    src/voice.h
 
 SOURCES += \
     src/main.cpp \
@@ -21,6 +22,7 @@ SOURCES += \
     src/sessions.cpp \
     src/theme.cpp \
     src/transcript.cpp \
-    src/translator.cpp
+    src/translator.cpp \
+    src/voice.cpp
 
 RESOURCES += src/resources.qrc

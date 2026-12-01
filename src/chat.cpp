@@ -78,6 +78,20 @@ void Chat::setEffort(const QString &effort) {
     emit settingsChanged();
 }
 
+void Chat::setPlainWords(bool on) {
+    if (on == m_plainWords)
+        return;
+    m_plainWords = on;
+    emit settingsChanged();
+}
+
+QString Chat::plainWordsPrompt() {
+    return QStringLiteral(
+        "The user is dyslexic. Write replies in short, plain sentences and common words. "
+        "Put the answer first. Use short lists instead of long paragraphs. "
+        "Keep code, file names and commands exact.");
+}
+
 void Chat::setStatus(const QString &status) {
     if (status == m_status)
         return;
@@ -117,6 +131,8 @@ QStringList Chat::arguments(const QString &sessionId, const QString &text) const
         args << "--model" << m_model;
     if (!m_effort.isEmpty())
         args << "--effort" << m_effort;
+    if (m_plainWords)
+        args << "--append-system-prompt" << plainWordsPrompt();
     return args;
 }
 

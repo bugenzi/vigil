@@ -5,7 +5,9 @@
 #include <QTemporaryDir>
 #include <QtTest>
 
+#include "chat.h"
 #include "launcher.h"
+#include "voice.h"
 #include "theme.h"
 #include "translator.h"
 
@@ -41,6 +43,30 @@ private slots:
         QCOMPARE(command, (QStringList{"xdg-terminal-exec", "--app-id=org.omarchy.nvim", "-e", "nvim", "+12", "/tmp/a.cpp"}));
         QCOMPARE(Launcher::editorCommand("code", "/tmp/a.cpp", 3), (QStringList{"code", "-g", "/tmp/a.cpp:3"}));
         QCOMPARE(Launcher::editorCommand("nvim", "/tmp/a.cpp", 0).last(), QString("/tmp/a.cpp"));
+    }
+
+    void voiceReadsSuperwhisperPhase() {
+        QCOMPARE(Voice::phaseFromStatus("{\"phase\":\"idle\"}"), QString("idle"));
+        QCOMPARE(Voice::phaseFromStatus("{\"phase\":\"recording\"}"), QString("recording"));
+        QCOMPARE(Voice::phaseFromStatus("{\"phase\":\"transcribing\"}"), QString("processing"));
+        QCOMPARE(Voice::phaseFromStatus("not json"), QString("idle"));
+    }
+
+    void voiceWithoutSuperwhisperSaysSo() {
+        Voice voice(nullptr, "/nonexistent/superwhisper");
+        voice.toggle();
+        QVERIFY(!voice.listening());
+        QTRY_VERIFY(!voice.available());
+    }
+
+    void plainWordsAddsAnInstruction() {
+        Chat chat(nullptr, "/bin/true");
+        QVERIFY(!chat.arguments("", "hi").contains("--append-system-prompt"));
+        chat.setPlainWords(true);
+        const QStringList args = chat.arguments("", "hi");
+        const int at = args.indexOf("--append-system-prompt");
+        QVERIFY(at > 0);
+        QCOMPARE(args.value(at + 1), Chat::plainWordsPrompt());
     }
 
 private:

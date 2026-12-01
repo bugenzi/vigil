@@ -14,6 +14,7 @@
 #include "theme.h"
 #include "transcript.h"
 #include "translator.h"
+#include "voice.h"
 
 int main(int argc, char *argv[]) {
     QGuiApplication app(argc, argv);
@@ -39,6 +40,7 @@ int main(int argc, char *argv[]) {
     Repo repo;
     Chat chat;
     Launcher launcher;
+    Voice voice;
 
     QQmlApplicationEngine engine;
     QObject::connect(&translator, &Translator::changed, &engine, &QQmlEngine::retranslate);
@@ -50,6 +52,7 @@ int main(int argc, char *argv[]) {
     context->setContextProperty("repo", &repo);
     context->setContextProperty("chat", &chat);
     context->setContextProperty("launcher", &launcher);
+    context->setContextProperty("voice", &voice);
     // A folder passed on the command line opens its newest chat first.
     context->setContextProperty("startFolder", app.arguments().value(1));
     engine.load(QUrl("qrc:/Main.qml"));

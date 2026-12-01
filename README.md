@@ -89,6 +89,9 @@ Also:
 - Three or more commands, reads or searches in a row fold into one line.
 - Paste an image with `Ctrl+V`, or drop a file onto the message box.
 - Shows how full the context is and which model answered.
+- A Map tab draws your prompts and the files they touched. Zoomed out, each
+  folder is one bubble ("src · 5 files, 4 changed"); click it to zoom in.
+  Zoomed in, every file is named.
 - Voice input through Superwhisper (`Ctrl+M`), if you have it.
 - Uses your Omarchy theme and updates when you change it.
 

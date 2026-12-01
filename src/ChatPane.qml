@@ -72,6 +72,15 @@ Rectangle {
     }
 
     // ---- Pictures and files to send with the next message.
+    // A helper agent's task, from the chat list, for the header.
+    function agentTitle(file) {
+        for (const s of sessions.sessions)
+            for (const a of (s.agents || []))
+                if (a.file === file)
+                    return a.title;
+        return qsTr("helper agent");
+    }
+
     property var attachments: []
     function attach(path) {
         if (!path || attachments.includes(path))
@@ -417,7 +426,9 @@ Rectangle {
                     ToolTip.visible: titleHover.hovered && (truncated || !crumbs.visible) && win.folder !== ""
                     ToolTip.text: text + "\n" + Style.shortPath(win.folder)
                     HoverHandler { id: titleHover }
-                    text: pane.hasChat ? (transcript.title || qsTr("Untitled chat")) : qsTr("New chat")
+                    text: !pane.hasChat ? qsTr("New chat")
+                        : transcript.isAgent ? qsTr("Helper: %1").arg(pane.agentTitle(transcript.file))
+                        : (transcript.title || qsTr("Untitled chat"))
                     elide: Text.ElideRight
                     color: Style.text
                     font.family: Style.uiFont
@@ -436,9 +447,18 @@ Rectangle {
                     onSegmentClicked: dir => launcher.openTerminal(dir)
                 }
 
+                // Looking at a helper agent: say so, and offer the way back.
                 QuietButton {
                     compact: true
-                    visible: pane.hasChat
+                    visible: transcript.isAgent
+                    text: qsTr("↑ Main chat")
+                    ToolTip.visible: hovered
+                    ToolTip.text: qsTr("This is a helper agent's work. Go back to the chat that started it.")
+                    onClicked: win.openChat(transcript.parentFile, win.folder)
+                }
+                QuietButton {
+                    compact: true
+                    visible: pane.hasChat && !transcript.isAgent
                     text: qsTr("Open in terminal")
                     ToolTip.visible: hovered
                     ToolTip.text: qsTr("Continue this chat in the Claude Code CLI")
@@ -746,7 +766,7 @@ Rectangle {
                 Flow {
                     Layout.fillWidth: true
                     spacing: 6
-                    visible: pane.hasChat && !chat.running && composer.length === 0
+                    visible: pane.hasChat && !transcript.isAgent && !chat.running && composer.length === 0
                              && pane.attachments.length === 0 && transcript.count > 0
                              && transcript.get(transcript.count - 1).kind === "assistant"
                     // Short labels keep them on one line; the full
@@ -836,6 +856,7 @@ Rectangle {
                             // Our own hint instead of Material's floating
                             // one, which sits wrong in a short box.
                             readonly property string hint: !hasChatOrFolder ? qsTr("Pick a chat first")
+                                           : transcript.isAgent ? qsTr("Helpers can't take messages")
                                            : chat.running ? qsTr("Write the next message. It waits its turn.")
                                            : qsTr("Write a message to Claude")
                             Text {
@@ -849,7 +870,7 @@ Rectangle {
                                 font: composer.font
                             }
                             readonly property bool hasChatOrFolder: pane.hasChat || win.folder !== ""
-                            enabled: hasChatOrFolder
+                            enabled: hasChatOrFolder && !transcript.isAgent
                             wrapMode: TextEdit.Wrap
                             topPadding: 10
                             bottomPadding: 10
@@ -1033,7 +1054,7 @@ Rectangle {
                     QuietButton {
                         Layout.alignment: Qt.AlignBottom
                         Layout.bottomMargin: 2
-                        visible: voice.available
+                        visible: voice.available && !transcript.isAgent
                         text: voice.listening ? qsTr("■ Stop talking")
                             : voice.phase === "processing" ? qsTr("Writing…") : qsTr("● Talk")
                         labelColor: voice.listening ? Style.warnText : Style.text

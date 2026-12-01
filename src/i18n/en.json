@@ -1,5 +1,6 @@
 {
   "%n files": {"one": "%n file", "other": "%n files"},
+  "%n agents": {"one": "%n agent", "other": "%n agents"},
   "%n changes": {"one": "%n change", "other": "%n changes"},
   "%n min ago": {"one": "%n min ago", "other": "%n min ago"},
   "%n hours ago": {"one": "%n hour ago", "other": "%n hours ago"},

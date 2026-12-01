@@ -54,7 +54,9 @@ Item {
                 y: 7
                 width: parent.width - 24
                 spacing: 2
-                SpeakerLabel { text: qsTr("You") }
+                // In a helper agent's log the first "user" message is the
+                // task the main chat gave it, not something you wrote.
+                SpeakerLabel { text: transcript.isAgent ? qsTr("Task from the main chat") : qsTr("You") }
                 SelectableText {
                     width: parent.width
                     text: row.body

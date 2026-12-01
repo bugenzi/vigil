@@ -39,12 +39,49 @@ Rectangle {
             }
             byProject[key].push(s);
         }
+        // Each chat is followed by its helper agents, indented, when it is
+        // open (see agentsShown). Every row carries the same keys, which a
+        // ListModel needs.
         const out = [];
+        const open = [];
         for (const g of groups)
-            for (const s of byProject[g])
+            for (const s of byProject[g]) {
+                const agents = s.agents || [];
+                if (agentsShown(s, agents))
+                    open.push(s.id);
                 out.push({ id: s.id, file: s.file, cwd: s.cwd, project: g, title: s.title,
-                           updatedMs: s.updatedMs, live: s.live });
+                           updatedMs: s.updatedMs, live: s.live, depth: 0, chatId: s.id,
+                           agentCount: agents.length, agentsLive: agents.filter(a => a.live).length,
+                           finished: true, agentModel: "" });
+                if (!agentsShown(s, agents))
+                    continue;
+                for (const a of agents)
+                    out.push({ id: "agent:" + a.id, file: a.file, cwd: s.cwd, project: g, title: a.title,
+                               updatedMs: a.updatedMs, live: a.live, depth: 1, chatId: s.id,
+                               agentCount: 0, agentsLive: 0, finished: a.finished, agentModel: a.model });
+            }
+        openChats = open;
         return out;
+    }
+    // Chats whose helper agents are showing, for the ▾/▸ marks.
+    property var openChats: []
+
+    // Which chats show their helper agents: the ones you opened or closed
+    // by hand, else the chat you are looking at (or one of its agents), and
+    // any chat whose agents are working right now.
+    property var agentToggles: ({})
+    function agentsShown(s, agents) {
+        if (agents.length === 0)
+            return false;
+        if (agentToggles[s.id] !== undefined)
+            return agentToggles[s.id];
+        return s.file === transcript.file || agents.some(a => a.file === transcript.file || a.live);
+    }
+    function toggleAgents(chatId, open) {
+        const t = Object.assign({}, agentToggles);
+        t[chatId] = open;
+        agentToggles = t;
+        sync();
     }
 
     // Updates rows in place when the order is unchanged, so a live chat
@@ -90,7 +127,11 @@ Rectangle {
     }
     Connections {
         target: transcript
-        function onLoaded() { list.currentIndex = sidebar.indexOfFile(transcript.file) }
+        // Opening a chat may show or hide helper agents, so rebuild first.
+        function onLoaded() {
+            sidebar.sync();
+            list.currentIndex = sidebar.indexOfFile(transcript.file);
+        }
     }
     Component.onCompleted: sync()
 
@@ -246,10 +287,18 @@ Rectangle {
                 required property string cwd
                 required property double updatedMs
                 required property bool live
+                required property int depth
+                required property string chatId
+                required property int agentCount
+                required property int agentsLive
+                required property bool finished
+                required property string agentModel
                 readonly property bool selected: file === transcript.file
+                readonly property bool isAgent: depth > 0
+                readonly property bool agentsOpen: agentCount > 0 && sidebar.openChats.indexOf(chatId) >= 0
 
                 width: ListView.view.width
-                height: Math.max(Style.rowHeight, body.implicitHeight + 10)
+                height: Math.max(isAgent ? Style.buttonHeight + 6 : Style.rowHeight, body.implicitHeight + 10)
                 color: selected ? Style.selected : rowMouse.containsMouse ? Style.hover : "transparent"
                 Behavior on color { ColorAnimation { duration: 120 } }
 
@@ -268,12 +317,21 @@ Rectangle {
                     visible: list.activeFocus && list.currentIndex === row.index
                 }
 
+                // A thin tree line ties helper agents to their chat.
+                Rectangle {
+                    visible: row.isAgent
+                    x: Style.pad + 3
+                    width: 1
+                    height: parent.height
+                    color: Style.line
+                }
+
                 Column {
                     id: body
                     anchors.left: parent.left
                     anchors.right: parent.right
                     anchors.verticalCenter: parent.verticalCenter
-                    anchors.leftMargin: Style.pad
+                    anchors.leftMargin: row.isAgent ? Style.pad + 14 : Style.pad
                     anchors.rightMargin: 14
                     spacing: 1
 
@@ -281,16 +339,18 @@ Rectangle {
                         id: titleLine
                         width: parent.width
                         text: row.title
-                        color: Style.text
+                        color: row.isAgent && !row.selected ? Style.dim : Style.text
                         font.family: Style.uiFont
-                        font.pixelSize: Style.base
+                        font.pixelSize: row.isAgent ? Style.small : Style.base
                         font.weight: row.selected ? Font.DemiBold : Font.Normal
                         font.letterSpacing: Style.letterSpacing
                         lineHeight: 1.2
                         wrapMode: Text.Wrap
-                        maximumLineCount: 2
+                        maximumLineCount: row.isAgent ? 1 : 2
                         elide: Text.ElideRight
                     }
+                    // A chat: when it was last active. A helper: whether it
+                    // is working, done or stopped, in words and a mark.
                     Row {
                         spacing: 6
                         Rectangle {
@@ -302,12 +362,38 @@ Rectangle {
                             anchors.verticalCenter: parent.verticalCenter
                         }
                         Text {
-                            text: row.live ? qsTr("active · %1").arg(Style.timeAgo(row.updatedMs)) : Style.timeAgo(row.updatedMs)
+                            text: row.isAgent
+                                  ? (row.live ? qsTr("working") : row.finished ? qsTr("✓ done") : qsTr("stopped"))
+                                    + (row.agentModel ? " · " + row.agentModel : "")
+                                  : row.live ? qsTr("active · %1").arg(Style.timeAgo(row.updatedMs))
+                                  : Style.timeAgo(row.updatedMs)
                             color: Style.dim
                             font.family: Style.uiFont
                             font.pixelSize: Style.small
                             font.letterSpacing: Style.letterSpacing
                         }
+                    }
+                }
+
+                // "▾ 3 agents": shows or hides a chat's helper agents.
+                Text {
+                    visible: row.agentCount > 0
+                    anchors.right: parent.right
+                    anchors.bottom: parent.bottom
+                    anchors.rightMargin: 10
+                    anchors.bottomMargin: 6
+                    z: 2
+                    text: (row.agentsOpen ? "▾ " : "▸ ")
+                          + (row.agentsLive > 0 ? qsTr("%1 working").arg(row.agentsLive)
+                                                : qsTr("%n agents", "", row.agentCount))
+                    color: row.agentsLive > 0 ? Style.addedBar : Style.dim
+                    font.family: Style.uiFont
+                    font.pixelSize: Style.small
+                    MouseArea {
+                        anchors.fill: parent
+                        anchors.margins: -6
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: sidebar.toggleAgents(row.chatId, !row.agentsOpen)
                     }
                 }
 

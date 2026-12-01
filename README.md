@@ -129,6 +129,16 @@ vigil ~/Work/project  # opens the newest chat in that folder
 | `j` / `k`, `n` / `p`, `[` / `]` | Next line, hunk, file in a diff |
 | `s` / `e` | Stage a file / open the line in the editor |
 
+## In the bar
+
+[vigil-bar](https://github.com/bugenzi/vigil-bar) puts a small mark in the
+Omarchy bar that shows whether Claude is working, waiting for you, or done.
+Click it to open the chat in Vigil.
+
+```sh
+omarchy plugin add https://github.com/bugenzi/vigil-bar --enable
+```
+
 ## Privacy
 
 Vigil reads Claude Code's logs in `~/.claude/projects` and runs `git` and

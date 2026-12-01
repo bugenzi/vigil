@@ -1,6 +1,9 @@
 #pragma once
 
+#include <QClipboard>
 #include <QDir>
+#include <QGuiApplication>
+#include <QImage>
 #include <QFile>
 #include <QTemporaryDir>
 #include <QtTest>
@@ -36,6 +39,27 @@ private slots:
         Translator translator(dir.path() + "/language", dir.path());
         QCOMPARE(translator.language(), QString("en"));
         QVERIFY(translator.translate("Main", "Save").isNull());
+    }
+
+    void pastedImageIsSavedAsFile() {
+        QTemporaryDir dir;
+        Launcher launcher;
+        QImage image(4, 3, QImage::Format_RGB32);
+        image.fill(Qt::red);
+        QGuiApplication::clipboard()->setImage(image);
+        QVERIFY(launcher.clipboardHasImage());
+        const QString first = launcher.pasteImage(dir.path());
+        const QString second = launcher.pasteImage(dir.path());
+        QVERIFY(!first.isEmpty());
+        QVERIFY(first != second);  // two quick pastes never overwrite
+        QCOMPARE(QImage(first).size(), QSize(4, 3));
+        QVERIFY(!QFile::exists(first + ".part"));
+        QVERIFY(launcher.isImage(first));
+        QVERIFY(!launcher.isImage("/tmp/notes.txt"));
+
+        QGuiApplication::clipboard()->setText("just words");
+        QVERIFY(!launcher.clipboardHasImage());
+        QVERIFY(launcher.pasteImage(dir.path()).isEmpty());
     }
 
     void editorOpensNvimAtLine() {

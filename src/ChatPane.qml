@@ -39,10 +39,11 @@ Rectangle {
     // message waits its turn in the queue shown above the box.
     function send() {
         const text = composer.text.trim();
-        if (!text)
+        if (!text && attachments.length === 0)
             return;
-        remember(text);
-        if (runCommand(text)) {
+        if (text)
+            remember(text);
+        if (attachments.length === 0 && runCommand(text)) {
             composer.text = "";
             return;
         }
@@ -50,10 +51,46 @@ Rectangle {
             win.toast(qsTr("Pick a chat first, so I know which folder to work in."));
             return;
         }
+        // Attached pictures and files go along as paths, which Claude opens
+        // itself, the same way the CLI passes pasted images.
+        let message = text;
+        if (attachments.length > 0)
+            message += (message ? "\n\n" : "") + attachments.map(p => qsTr("Attached file: %1").arg(p)).join("\n");
         composer.text = "";
+        attachments = [];
+        stick = true;
+        chat.send(transcript.sessionId, win.folder, message);
+        Qt.callLater(list.positionViewAtEnd);
+    }
+    // Quick replies: one click sends a common answer.
+    function quickSend(text) {
+        if (!win.folder)
+            return;
         stick = true;
         chat.send(transcript.sessionId, win.folder, text);
         Qt.callLater(list.positionViewAtEnd);
+    }
+
+    // ---- Pictures and files to send with the next message.
+    property var attachments: []
+    function attach(path) {
+        if (!path || attachments.includes(path))
+            return;
+        attachments = attachments.concat([path]);
+    }
+    function detach(index) {
+        const a = attachments.slice();
+        a.splice(index, 1);
+        attachments = a;
+    }
+    function pasteImage() {
+        const path = launcher.pasteImage();
+        if (path) {
+            attach(path);
+            win.toast(qsTr("Picture added"));
+            return true;
+        }
+        return false;
     }
 
     // ---- Like the CLI: Up/Down for earlier messages, /commands and
@@ -302,10 +339,12 @@ Rectangle {
         property string permissionMode: "auto"
         property string model: ""
         property string effort: ""
+        property bool plainWords: false
         Component.onCompleted: {
             const mode = permissionMode;
             const m = model;
             const e = effort;
+            chat.plainWords = plainWords;
             // Bypass is never switched on by itself at start: each run
             // begins in a mode that asks before risky commands.
             chat.permissionMode = mode === "bypassPermissions" ? "auto" : mode;
@@ -323,6 +362,7 @@ Rectangle {
             chatSettings.permissionMode = chat.permissionMode;
             chatSettings.model = chat.model;
             chatSettings.effort = chat.effort;
+            chatSettings.plainWords = chat.plainWords;
         }
         function onFinished(ok) {
             if (ok && chat.queued.length === 0)
@@ -701,6 +741,83 @@ Rectangle {
                     }
                 }
 
+                // Quick replies once Claude has answered: one click each,
+                // so common answers need no typing.
+                Flow {
+                    Layout.fillWidth: true
+                    spacing: 6
+                    visible: pane.hasChat && !chat.running && composer.length === 0
+                             && pane.attachments.length === 0 && transcript.count > 0
+                             && transcript.get(transcript.count - 1).kind === "assistant"
+                    Repeater {
+                        model: [
+                            qsTr("Yes, go ahead"),
+                            qsTr("Explain that in simpler words"),
+                            qsTr("What did you change?"),
+                            qsTr("Run the tests")
+                        ]
+                        delegate: QuietButton {
+                            required property string modelData
+                            compact: true
+                            text: modelData
+                            onClicked: pane.quickSend(modelData)
+                        }
+                    }
+                }
+
+                // Pictures and files going with the next message.
+                Flow {
+                    Layout.fillWidth: true
+                    spacing: 6
+                    visible: pane.attachments.length > 0
+                    Repeater {
+                        model: pane.attachments
+                        delegate: Rectangle {
+                            id: chip
+                            required property string modelData
+                            required property int index
+                            readonly property bool picture: launcher.isImage(modelData)
+                            width: chipRow.implicitWidth + 12
+                            height: Math.max(Style.buttonHeight, chipRow.implicitHeight + 8)
+                            radius: Style.radiusSmall
+                            color: Style.raised
+                            border.width: 1
+                            border.color: Style.hairline
+                            Row {
+                                id: chipRow
+                                x: 6
+                                anchors.verticalCenter: parent.verticalCenter
+                                spacing: 6
+                                Image {
+                                    visible: chip.picture
+                                    source: chip.picture ? "file://" + chip.modelData : ""
+                                    width: visible ? Style.buttonHeight + 8 : 0
+                                    height: Style.buttonHeight
+                                    fillMode: Image.PreserveAspectCrop
+                                    asynchronous: true
+                                    anchors.verticalCenter: parent.verticalCenter
+                                }
+                                Text {
+                                    text: (chip.picture ? "" : "📄︎ ") + chip.modelData.split("/").pop()
+                                    color: Style.text
+                                    font.family: Style.uiFont
+                                    font.pixelSize: Style.small
+                                    anchors.verticalCenter: parent.verticalCenter
+                                }
+                                QuietButton {
+                                    compact: true
+                                    flat: true
+                                    text: "×"
+                                    ToolTip.visible: hovered
+                                    ToolTip.text: qsTr("Remove")
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    onClicked: pane.detach(chip.index)
+                                }
+                            }
+                        }
+                    }
+                }
+
                 RowLayout {
                     Layout.fillWidth: true
                     spacing: Style.gap
@@ -737,8 +854,22 @@ Rectangle {
                             font.family: Style.uiFont
                             font.pixelSize: Style.base
                             font.letterSpacing: Style.letterSpacing
-                            Material.roundedScale: theme.radius
-                            Material.containerStyle: Material.Outlined
+                            // Our own frame: Material's outline is drawn lower
+                            // than the box, which pushed the text against the
+                            // top edge.
+                            background: Rectangle {
+                                radius: Math.max(4, theme.radius)
+                                color: Style.raised
+                                border.width: composer.activeFocus ? 2 : 1
+                                border.color: composer.activeFocus ? theme.accent : Style.hairline
+                            }
+                            leftPadding: 12
+                            rightPadding: 12
+                            // Material keeps room above for a floating label
+                            // we don't use; without it the frame and the text
+                            // line up.
+                            topInset: 0
+                            bottomInset: 0
                             onTextChanged: {
                                 const d = pane.drafts;
                                 d[pane.draftKey] = text;
@@ -778,6 +909,13 @@ Rectangle {
                                         return;
                                     }
                                 }
+                                // A picture on the clipboard becomes an
+                                // attachment; plain text pastes as usual.
+                                if (k === Qt.Key_V && (event.modifiers & Qt.ControlModifier)
+                                        && launcher.clipboardHasImage() && pane.pasteImage()) {
+                                    event.accepted = true;
+                                    return;
+                                }
                                 if (k === Qt.Key_Escape && chat.running) {
                                     chat.stop();
                                     win.toast(qsTr("Stopped"));
@@ -801,6 +939,20 @@ Rectangle {
                                 if ((k === Qt.Key_Return || k === Qt.Key_Enter) && !shift) {
                                     pane.send();
                                     event.accepted = true;
+                                }
+                            }
+
+                            // Drop pictures or files on the box to send them along.
+                            DropArea {
+                                anchors.fill: parent
+                                keys: ["text/uri-list"]
+                                onDropped: drop => {
+                                    for (const url of drop.urls) {
+                                        const s = url.toString();
+                                        if (s.startsWith("file://"))
+                                            pane.attach(decodeURIComponent(s.slice(7)));
+                                    }
+                                    drop.acceptProposedAction();
                                 }
                             }
 
@@ -891,15 +1043,16 @@ Rectangle {
                         Layout.bottomMargin: 2
                         primary: true
                         text: qsTr("Send")
-                        enabled: composer.text.trim() !== "" && composer.enabled
+                        enabled: (composer.text.trim() !== "" || pane.attachments.length > 0) && composer.enabled
                         ToolTip.visible: hovered && chat.running
                         ToolTip.text: qsTr("Claude is busy, so this waits its turn.")
                         onClicked: pane.send()
                     }
                 }
 
-                // Quiet options under the box.
-                RowLayout {
+                // Quiet options under the box. They wrap onto a second line
+                // when the pane is narrow rather than running off the edge.
+                Flow {
                     Layout.fillWidth: true
                     spacing: Style.gap
 
@@ -972,11 +1125,53 @@ Rectangle {
                         tip: qsTr("How hard Claude thinks before it answers. Higher is slower and uses more tokens.")
                         onPicked: v => chat.effort = v
                     }
-                    Item { Layout.fillWidth: true }
+
+                    // Asks Claude for short sentences and everyday words.
+                    QuietButton {
+                        compact: true
+                        text: chat.plainWords ? qsTr("✓ Plain words") : qsTr("Plain words")
+                        labelColor: chat.plainWords ? theme.accent : Style.text
+                        ToolTip.visible: hovered
+                        ToolTip.text: qsTr("Ask Claude to answer in short sentences and simple words.")
+                        onClicked: chat.plainWords = !chat.plainWords
+                    }
+
+                    // Adds the picture on the clipboard, for anyone who
+                    // doesn't know Ctrl+V does it.
+                    QuietButton {
+                        compact: true
+                        text: qsTr("📎︎ Picture")
+                        ToolTip.visible: hovered
+                        ToolTip.text: qsTr("Add the picture you copied (Ctrl+V), or drop a file on the box")
+                        onClicked: {
+                            if (!pane.pasteImage())
+                                win.toast(qsTr("Copy a picture first, then press this (or drop a file on the box)."));
+                        }
+                    }
+
+                    // Text size, always in sight.
+                    Row {
+                        spacing: 2
+                        QuietButton {
+                            compact: true
+                            text: "A−"
+                            enabled: Style.base > 13
+                            ToolTip.visible: hovered
+                            ToolTip.text: qsTr("Smaller text (Ctrl+−) · now %1 px").arg(Style.base)
+                            onClicked: Style.shrink()
+                        }
+                        QuietButton {
+                            compact: true
+                            text: "A+"
+                            enabled: Style.base < 24
+                            ToolTip.visible: hovered
+                            ToolTip.text: qsTr("Bigger text (Ctrl+=) · now %1 px").arg(Style.base)
+                            onClicked: Style.grow()
+                        }
+                    }
+
                     Text {
                         visible: !chat.claudePath
-                        Layout.fillWidth: true
-                        horizontalAlignment: Text.AlignRight
                         wrapMode: Text.Wrap
                         text: qsTr("Claude Code is not installed")
                         color: Style.warnText

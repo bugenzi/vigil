@@ -52,9 +52,15 @@ Popup {
             ["Enter", qsTr("Send. While Claude works, it waits in a queue.")],
             ["Shift+Enter", qsTr("New line")],
             ["Shift+Tab", qsTr("Change mode: Auto, Accept edits, Plan")],
+            ["↑ / ↓", qsTr("Earlier messages you sent")],
+            ["Esc", qsTr("Stop Claude while it works")],
+            ["/", qsTr("Commands: /new, /stop, /plan, /model, /effort, /terminal…")],
+            ["@", qsTr("Mention a file from the project")],
+            ["Ctrl+V", qsTr("Add the picture you copied")],
+            ["Ctrl+M", qsTr("Talk instead of typing")],
             ["Ctrl+Enter", qsTr("Commit, in the commit box")]
         ] },
-        { title: qsTr("Graph"), keys: [
+        { title: qsTr("Map"), keys: [
             ["G", qsTr("Big view: the graph fills the window")],
             ["Esc", qsTr("Back from big view, or close the details")],
             [qsTr("Scroll"), qsTr("Zoom in or out where the pointer is")],

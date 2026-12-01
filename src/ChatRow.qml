@@ -92,7 +92,7 @@ Item {
                 SpeakerLabel { text: qsTr("Claude") }
                 BodyText {
                     width: parent.width
-                    text: row.body
+                    text: Style.calmMarkdown(row.body)
                     textFormat: Text.MarkdownText
                     onLinkActivated: link => Qt.openUrlExternally(link)
                 }

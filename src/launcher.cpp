@@ -1,6 +1,9 @@
 #include "launcher.h"
 
 #include <QClipboard>
+#include <QDateTime>
+#include <QImage>
+#include <QMimeData>
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
@@ -81,4 +84,43 @@ bool Launcher::resumeInTerminal(const QString &sessionId, const QString &directo
 
 void Launcher::copy(const QString &text) {
     QGuiApplication::clipboard()->setText(text);
+}
+
+bool Launcher::clipboardHasImage() const {
+    const QMimeData *mime = QGuiApplication::clipboard()->mimeData();
+    return mime && mime->hasImage();
+}
+
+QString Launcher::pasteImage(const QString &directory) {
+    const QImage image = QGuiApplication::clipboard()->image();
+    if (image.isNull())
+        return {};
+    const QString dir = directory.isEmpty()
+        ? QStandardPaths::writableLocation(QStandardPaths::GenericCacheLocation) + "/warroom/images"
+        : directory;
+    if (!QDir().mkpath(dir)) {
+        m_error = tr("Could not save the picture.");
+        emit errorChanged();
+        return {};
+    }
+    // Seconds are not enough when pasting twice quickly, so add a counter.
+    const QString stamp = QDateTime::currentDateTime().toString("yyyyMMdd-HHmmss");
+    QString path;
+    for (int i = 0; path.isEmpty() || QFileInfo::exists(path); ++i)
+        path = QString("%1/paste-%2%3.png").arg(dir, stamp, i ? QString("-%1").arg(i) : QString());
+    // Write beside the target, then rename, so a half-written file never
+    // reaches Claude.
+    const QString part = path + ".part";
+    if (!image.save(part, "PNG") || !QFile::rename(part, path)) {
+        QFile::remove(part);
+        m_error = tr("Could not save the picture.");
+        emit errorChanged();
+        return {};
+    }
+    return path;
+}
+
+bool Launcher::isImage(const QString &path) const {
+    static const QStringList kinds{"png", "jpg", "jpeg", "gif", "webp"};
+    return kinds.contains(QFileInfo(path).suffix().toLower());
 }

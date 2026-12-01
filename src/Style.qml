@@ -297,6 +297,25 @@ QtObject {
         const i = path.lastIndexOf("/");
         return i >= 0 ? path.slice(i + 1) : path;
     }
+    // Markdown headings render far bigger than body text, which shouts and
+    // breaks the reading rhythm. Turn them into bold lines of normal size,
+    // leaving fenced code blocks alone.
+    function calmMarkdown(md) {
+        if (!md)
+            return "";
+        let inCode = false;
+        return md.split("\n").map(line => {
+            if (/^\s*(```|~~~)/.test(line)) {
+                inCode = !inCode;
+                return line;
+            }
+            if (inCode)
+                return line;
+            const m = /^\s{0,3}#{1,6}\s+(.*?)\s*#*\s*$/.exec(line);
+            return m && m[1] ? "**" + m[1] + "**" : line;
+        }).join("\n");
+    }
+
     function dirName(path) {
         const i = path.lastIndexOf("/");
         return i > 0 ? path.slice(0, i) : "";

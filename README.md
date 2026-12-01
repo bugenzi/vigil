@@ -64,15 +64,22 @@ Or open **War Room** from the app launcher (`Super + Space`).
 | Key | Action |
 | --- | --- |
 | `?` | Show all shortcuts |
-| `Ctrl+1` / `Ctrl+2` | Chat / Graph, Work log or Git |
-| `G` | Graph big view (`Esc` to come back) |
+| `Ctrl+1` / `Ctrl+2` | Chat / Work log, Git or Map |
+| `G` | Map big view (`Esc` to come back) |
 | `Tab` | Next pane |
 | `Ctrl+B` | Show or hide the chat list |
 | `Ctrl+K` | Search chats |
 | `Ctrl+L` | Write a message |
 | `Enter` / `Shift+Enter` | Send / new line |
+| `↑` / `↓` in the message box | Earlier messages you sent |
+| `Esc` while Claude works | Stop Claude |
+| `/` | Commands: `/new`, `/stop`, `/auto`, `/edits`, `/plan`, `/model opus`, `/effort high`, `/terminal`, `/help` (others go to Claude) |
+| `@` | Mention a project file |
+| `Ctrl+V` / drop a file | Send a picture or file along |
+| `Ctrl+M` | Talk instead of typing (Superwhisper) |
+| `Shift+Tab` | Change mode: Auto, Accept edits, Plan |
 | `Ctrl+R` | Refresh |
-| `Ctrl+=` / `Ctrl+-` | Bigger / smaller text |
+| `Ctrl+=` / `Ctrl+-`, or **A− / A+** | Bigger / smaller text |
 | `j` / `k`, `n` / `p`, `[` / `]` | Diff: line, hunk, file |
 | `s` | Stage or unstage the file |
 | `e` | Open the line in the editor |

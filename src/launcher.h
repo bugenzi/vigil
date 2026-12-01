@@ -1,6 +1,7 @@
 #pragma once
 
 #include <QObject>
+#include <QVariantList>
 
 class QQuickTextDocument;
 
@@ -43,6 +44,12 @@ public:
     // to `percent` line height; does nothing when already set, so it is
     // safe to call whenever the text changes.
     Q_INVOKABLE void spaceLines(QQuickTextDocument *document, int percent) const;
+
+    // Your own Claude Code commands and skills, for the "/" menu: from
+    // <folder>/.claude and ~/.claude, each {name: "/x", hint: "..."}.
+    // The folder's own win over yours when names clash.
+    Q_INVOKABLE QVariantList claudeCommands(const QString &folder) const;
+    static QVariantList commandsIn(const QStringList &claudeDirs);
 
 signals:
     void errorChanged();

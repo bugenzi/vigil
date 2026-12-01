@@ -62,6 +62,27 @@ private slots:
         QVERIFY(launcher.pasteImage(dir.path()).isEmpty());
     }
 
+    void ownCommandsAndSkillsAreListed() {
+        QTemporaryDir project, home;
+        auto put = [](const QString &path, const QByteArray &text) {
+            QDir().mkpath(QFileInfo(path).path());
+            QFile f(path);
+            QVERIFY(f.open(QIODevice::WriteOnly));
+            f.write(text);
+        };
+        put(project.path() + "/commands/ship.md", "---\ndescription: \"Ship it\"\n---\nDo it.\n");
+        put(project.path() + "/commands/git/tidy.md", "# Tidy the branch\n");
+        put(home.path() + "/commands/ship.md", "---\ndescription: Mine\n---\n");
+        put(home.path() + "/skills/notes/SKILL.md", "---\nname: notes\ndescription: Take notes\n---\n");
+        const QVariantList list = Launcher::commandsIn({project.path(), home.path()});
+        QCOMPARE(list.size(), 3);
+        QCOMPARE(list[0].toMap().value("name").toString(), QString("/git:tidy"));
+        QCOMPARE(list[0].toMap().value("hint").toString(), QString("Tidy the branch"));
+        QCOMPARE(list[1].toMap().value("name").toString(), QString("/ship"));
+        QCOMPARE(list[1].toMap().value("hint").toString(), QString("Ship it"));
+        QCOMPARE(list[2].toMap().value("name").toString(), QString("/notes"));
+        QCOMPARE(list[2].toMap().value("hint").toString(), QString("Take notes"));
+    }
     void editorOpensNvimAtLine() {
         const auto command = Launcher::editorCommand("nvim", "/tmp/a.cpp", 12);
         QCOMPARE(command, (QStringList{"xdg-terminal-exec", "--app-id=org.omarchy.nvim", "-e", "nvim", "+12", "/tmp/a.cpp"}));

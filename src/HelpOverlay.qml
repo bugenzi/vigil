@@ -54,7 +54,7 @@ Popup {
             ["Shift+Tab", qsTr("Change mode: Auto, Accept edits, Plan")],
             ["↑ / ↓", qsTr("Earlier messages you sent")],
             ["Esc", qsTr("Stop Claude while it works")],
-            ["/", qsTr("Commands: /new, /stop, /plan, /model, /effort, /terminal…")],
+            ["/", qsTr("Commands: /new, /stop, /plan, /model, /effort, /compact, /terminal, and your own skills")],
             ["@", qsTr("Mention a file from the project")],
             ["Ctrl+V", qsTr("Add the picture you copied")],
             ["Ctrl+M", qsTr("Talk instead of typing")],

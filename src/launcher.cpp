@@ -10,6 +10,8 @@
 #include <QTextCursor>
 #include <QTextDocument>
 #include <QDir>
+#include <QDirIterator>
+#include <QSet>
 #include <QFile>
 #include <QFileInfo>
 #include <QGuiApplication>
@@ -142,4 +144,72 @@ void Launcher::spaceLines(QQuickTextDocument *document, int percent) const {
 bool Launcher::isImage(const QString &path) const {
     static const QStringList kinds{"png", "jpg", "jpeg", "gif", "webp"};
     return kinds.contains(QFileInfo(path).suffix().toLower());
+}
+
+// The description from a command's front matter, or its first line of text.
+static QString describe(const QString &path) {
+    QFile f(path);
+    if (!f.open(QIODevice::ReadOnly | QIODevice::Text))
+        return {};
+    const QStringList lines = QString::fromUtf8(f.read(8192)).split('\n');
+    bool front = !lines.isEmpty() && lines.first().trimmed() == "---";
+    QString first;
+    for (int i = front ? 1 : 0; i < lines.size(); ++i) {
+        const QString l = lines[i].trimmed();
+        if (front) {
+            if (l == "---") {
+                front = false;
+                continue;
+            }
+            if (l.startsWith("description:")) {
+                QString d = l.mid(12).trimmed();
+                if (d.size() >= 2 && (d.startsWith('"') || d.startsWith('\'')) && d.endsWith(d[0]))
+                    d = d.mid(1, d.size() - 2);
+                return d;
+            }
+            continue;
+        }
+        if (first.isEmpty() && !l.isEmpty())
+            first = l.startsWith('#') ? l.mid(l.indexOf(' ') + 1).trimmed() : l;
+    }
+    return first;
+}
+
+QVariantList Launcher::commandsIn(const QStringList &claudeDirs) {
+    QVariantList out;
+    QSet<QString> seen;
+    auto add = [&](const QString &name, const QString &file) {
+        if (name.isEmpty() || seen.contains(name))
+            return;
+        seen.insert(name);
+        out.append(QVariantMap{{"name", "/" + name}, {"hint", describe(file)}});
+    };
+    for (const QString &dir : claudeDirs) {
+        const QString commands = dir + "/commands";
+        QDirIterator it(commands, {"*.md"}, QDir::Files, QDirIterator::Subdirectories);
+        QStringList found;
+        while (it.hasNext())
+            found << it.next();
+        found.sort();
+        for (const QString &file : found) {
+            QString rel = QDir(commands).relativeFilePath(file);
+            rel.chop(3);
+            add(rel.replace('/', ':'), file);
+        }
+        const QStringList skills = QDir(dir + "/skills").entryList(QDir::Dirs | QDir::NoDotAndDotDot, QDir::Name);
+        for (const QString &skill : skills) {
+            const QString file = dir + "/skills/" + skill + "/SKILL.md";
+            if (QFileInfo::exists(file))
+                add(skill, file);
+        }
+    }
+    return out;
+}
+
+QVariantList Launcher::claudeCommands(const QString &folder) const {
+    QStringList dirs;
+    if (!folder.isEmpty())
+        dirs << QDir(folder).filePath(".claude");
+    dirs << QDir::homePath() + "/.claude";
+    return commandsIn(dirs);
 }

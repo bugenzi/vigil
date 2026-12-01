@@ -239,8 +239,22 @@ Rectangle {
         { name: "/model", args: true, hint: qsTr("opus, sonnet, haiku or default") },
         { name: "/effort", args: true, hint: qsTr("low, medium, high, xhigh, max or default") },
         { name: "/terminal", args: false, hint: qsTr("Continue this chat in the terminal") },
-        { name: "/help", args: false, hint: qsTr("Show all shortcuts") }
+        { name: "/help", args: false, hint: qsTr("Show all shortcuts") },
+        // These go to Claude as they are.
+        { name: "/compact", args: false, pass: true, hint: qsTr("Sum up the chat so Claude has room again") }
     ]
+    // Your own commands and skills from .claude folders, read once per folder.
+    property string ownFolder: ""
+    property var ownCommands: []
+    function allCommands() {
+        if (ownFolder !== win.folder) {
+            ownFolder = win.folder;
+            ownCommands = launcher.claudeCommands(win.folder)
+                                  .filter(c => !commands.some(b => b.name === c.name))
+                                  .map(c => ({ name: c.name, args: true, pass: true, hint: c.hint }));
+        }
+        return commands.concat(ownCommands);
+    }
     signal helpRequested()
     function runCommand(text) {
         const parts = text.split(/\s+/);
@@ -309,8 +323,9 @@ Rectangle {
         let list = [];
         if (/^\/\S*$/.test(text)) {
             const typed = text.toLowerCase();
-            list = commands.filter(c => c.name.startsWith(typed))
-                           .map(c => ({ kind: "command", label: c.name, hint: c.hint, args: c.args }));
+            list = allCommands().filter(c => c.name.toLowerCase().startsWith(typed))
+                                .slice(0, 40)
+                                .map(c => ({ kind: "command", label: c.name, hint: c.hint, args: c.args, pass: !!c.pass }));
         } else {
             const m = /(^|\s)@([^\s@]*)$/.exec(before);
             if (m && win.folder) {
@@ -329,6 +344,10 @@ Rectangle {
         if (s.kind === "command") {
             if (s.args) {
                 setComposer(s.label + " ");
+            } else if (s.pass) {
+                setComposer("");
+                remember(s.label);
+                quickSend(s.label);
             } else {
                 setComposer("");
                 remember(s.label);
@@ -1099,8 +1118,11 @@ Rectangle {
                                     border.color: Style.hairline
                                 }
                                 contentItem: ListView {
-                                    implicitHeight: contentHeight
-                                    interactive: false
+                                    // Tall lists scroll; the picked row stays in view.
+                                    implicitHeight: Math.min(contentHeight, Style.base * 26)
+                                    interactive: contentHeight > height
+                                    clip: true
+                                    onCurrentIndexChanged: positionViewAtIndex(currentIndex, ListView.Contain)
                                     model: pane.suggestions
                                     currentIndex: pane.suggestAt
                                     delegate: Rectangle {

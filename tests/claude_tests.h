@@ -369,6 +369,33 @@ private slots:
         QCOMPARE(t.graphNodes().last().toMap().value("label").toString(), QString("third prompt"));
     }
 
+    void skillsUsedAreCounted() {
+        QTemporaryDir dir;
+        const QString file = dir.path() + "/s.jsonl";
+        QByteArray log;
+        log += userLine("go") + "\n";
+        log += workTool("t1", "Skill", R"({"skill":"omarchy"})");
+        log += workTool("t2", "Skill", R"({"skill":"omarchy","args":"theme"})");
+        writeFile(file, log);
+        Transcript t;
+        t.load(file);
+        QVariantList used = t.skillsUsed();
+        QCOMPARE(used.size(), 1);
+        QCOMPARE(used[0].toMap().value("name").toString(), QString("omarchy"));
+        QCOMPARE(used[0].toMap().value("count").toInt(), 2);
+        QCOMPARE(used[0].toMap().value("byYou").toBool(), false);
+        const int row = used[0].toMap().value("row").toInt();
+        QCOMPARE(t.get(row).value("tool").toString(), QString("Skill"));
+        QCOMPARE(t.get(row).value("summary").toString(), QString("omarchy theme"));
+
+        QSignalSpy work(&t, &Transcript::workChanged);
+        t.consumeLine(R"({"type":"user","uuid":"u9","message":{"role":"user","content":"<command-name>/review</command-name>"}})");
+        QVERIFY(work.count() >= 1);
+        used = t.skillsUsed();
+        QCOMPARE(used.size(), 2);
+        QCOMPARE(used[1].toMap().value("name").toString(), QString("review"));
+        QCOMPARE(used[1].toMap().value("byYou").toBool(), true);
+    }
     void usageSumsAndLimits() {
         QTemporaryDir dir;
         const QString file = dir.path() + "/u.jsonl";

@@ -353,6 +353,8 @@ void Transcript::load(const QString &file) {
     m_toolRows.clear();
     m_touched.clear();
     m_todos.clear();
+    m_skillOrder.clear();
+    m_skills.clear();
     m_lastReason.clear();
     m_rowTurn.clear();
     m_turnRows.clear();
@@ -491,6 +493,7 @@ void Transcript::consumeLine(const QByteArray &line) {
                 return;
             row.kind = "notice";
             row.text = m.captured(1).trimmed();
+            noteSkill(row.text, true);
         } else if (text.startsWith("<local-command") || text.startsWith("<command-") ||
                    text.startsWith("<bash-") || text.startsWith("<user-prompt-submit-hook>")) {
             return; // bookkeeping echoed into the log, not something the user typed
@@ -505,6 +508,8 @@ void Transcript::consumeLine(const QByteArray &line) {
                 emit workChanged();
                 emit usageChanged(); // the turn count changed
             }
+        } else if (row.kind == "notice" && !bulk) {
+            emit workChanged(); // a /command may be a skill
         }
     };
 
@@ -604,6 +609,12 @@ void Transcript::consumeLine(const QByteArray &line) {
                 row.summary = in.value("pattern").toString();
             } else if (row.tool == "Task" || row.tool == "Agent") {
                 row.summary = in.value("description").toString();
+            } else if (row.tool == "Skill") {
+                row.summary = in.value("skill").toString().trimmed();
+                noteSkill(row.summary, false);
+                const QString args = oneLine(in.value("args").toString(), 160);
+                if (!args.isEmpty())
+                    row.summary += " " + args;
             } else if (row.tool == "WebFetch") {
                 row.summary = in.value("url").toString();
             } else if (row.tool == "WebSearch") {
@@ -650,7 +661,31 @@ void Transcript::consumeLine(const QByteArray &line) {
             continue;
         }
         addRow(row);
-        if (!bulk && (isFileEditTool(row.tool) || row.tool == "Read"))
+        if (!bulk && (isFileEditTool(row.tool) || row.tool == "Read" || row.tool == "Skill"))
             emit workChanged();
     }
+}
+
+// Called just before the row is added, so its index is the current count.
+void Transcript::noteSkill(const QString &rawName, bool byYou) {
+    QString name = rawName.trimmed();
+    if (name.startsWith('/'))
+        name.remove(0, 1);
+    if (name.isEmpty())
+        return;
+    QVariantMap &s = m_skills[name];
+    if (s.isEmpty()) {
+        m_skillOrder << name;
+        s["name"] = name;
+        s["byYou"] = byYou;
+    }
+    s["count"] = s.value("count").toInt() + 1;
+    s["row"] = int(m_rows.size());
+}
+
+QVariantList Transcript::skillsUsed() const {
+    QVariantList out;
+    for (const QString &name : m_skillOrder)
+        out << m_skills.value(name);
+    return out;
 }

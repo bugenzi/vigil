@@ -18,14 +18,21 @@ Rectangle {
     property bool showOutput: isError
 
     readonly property bool editsFile: tool === "Edit" || tool === "MultiEdit" || tool === "Write" || tool === "NotebookEdit"
+    // A skill Claude picked up: its name, and whether you or this project
+    // wrote it (tinted more) or it came with Claude or a plugin.
+    readonly property bool isSkill: tool === "Skill"
+    readonly property string skillName: isSkill ? summary.split(" ")[0] : ""
+    readonly property var skill: isSkill ? win.skillInfo(skillName) : null
+    readonly property bool customSkill: !!skill && skill.custom
     readonly property bool hasDiff: editsFile && (oldText !== "" || newText !== "")
     // For file tools the chip says it all; other tools show their summary.
     readonly property string line: filePath !== "" ? "" : summary
 
     implicitHeight: col.implicitHeight + 16
     radius: Math.min(8, Math.max(4, theme.radius))
-    color: isError ? Style.errorBg : Style.panel
-    border.color: isError ? Style.tint(Style.removedBar, 0.6) : Style.line
+    color: isError ? Style.errorBg : customSkill ? Style.skillBg : isSkill ? Style.skillBgSoft : Style.panel
+    border.color: isError ? Style.tint(Style.removedBar, 0.6)
+                : isSkill ? Style.tint(Style.skillTone, customSkill ? 0.45 : 0.25) : Style.line
 
     Rectangle {
         visible: card.isError
@@ -47,8 +54,14 @@ Rectangle {
             spacing: 8
 
             TagLabel {
-                text: card.tool
-                tone: card.editsFile ? theme.accent : Style.dim
+                text: card.isSkill ? qsTr("Skill") : card.tool
+                tone: card.isSkill ? Style.skillTone : card.editsFile ? theme.accent : Style.dim
+            }
+            TagLabel {
+                visible: card.customSkill
+                text: card.skill && card.skill.source === "project" ? qsTr("this project's") : qsTr("yours")
+                tone: Style.skillTone
+                filled: true
             }
 
             // The file as a chip: click to see its changes.
@@ -92,7 +105,8 @@ Rectangle {
                 text: card.line
                 elide: Text.ElideRight
                 maximumLineCount: 1
-                color: Style.dim
+                color: card.isSkill ? Style.text : Style.dim
+                font.weight: card.isSkill ? Font.Medium : Font.Normal
                 font.family: card.tool === "Bash" ? Style.codeFont : Style.uiFont
                 font.pixelSize: Style.small
             }
@@ -116,6 +130,12 @@ Rectangle {
                 font.family: Style.uiFont
                 font.pixelSize: Style.small
                 font.letterSpacing: Style.letterSpacing
+            }
+            QuietButton {
+                visible: card.skill !== null && card.skill.file !== ""
+                compact: true
+                text: qsTr("Open skill")
+                onClicked: launcher.openInEditor(card.skill.file, 0)
             }
             QuietButton {
                 visible: card.filePath !== ""

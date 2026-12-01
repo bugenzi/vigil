@@ -239,6 +239,12 @@ QtObject {
     readonly property color hunkBg: "#1a2430"
     readonly property color errorBg: "#3a1d1f"
     readonly property color warnText: "#f0b86e"
+    // Skills get their own soft violet, so they stand apart from file
+    // edits (the accent) and errors (red). Always with a word beside it.
+    readonly property color skillTone: "#b49bf0"
+    // Card backgrounds: your own skills tinted more, other skills a little.
+    readonly property color skillBg: Qt.tint(panel, tint(skillTone, 0.11))
+    readonly property color skillBgSoft: Qt.tint(panel, tint(skillTone, 0.05))
 
     // `c` with alpha `a`, for soft accent tints.
     function tint(c, a) {

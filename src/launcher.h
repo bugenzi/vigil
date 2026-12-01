@@ -51,6 +51,14 @@ public:
     Q_INVOKABLE QVariantList claudeCommands(const QString &folder) const;
     static QVariantList commandsIn(const QStringList &claudeDirs);
 
+    // Every skill Claude can use here, for the Skills tab. Each is
+    //   name, hint (its description), file (SKILL.md),
+    //   source  "project" | "yours" | "anthropic" | "plugin"
+    //   custom  true for skills you or this project wrote
+    // Project skills first, then yours, Anthropic's, and plugins', each by name.
+    Q_INVOKABLE QVariantList skills(const QString &folder) const;
+    static QVariantList skillsIn(const QString &projectClaude, const QString &homeClaude);
+
 signals:
     void errorChanged();
 

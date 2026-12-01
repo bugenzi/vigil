@@ -31,6 +31,7 @@
         <file alias="ToolCard.qml">ToolCard.qml</file>
         <file alias="UsageLine.qml">UsageLine.qml</file>
         <file alias="WorkLogPane.qml">WorkLogPane.qml</file>
+        <file alias="SkillsPane.qml">SkillsPane.qml</file>
         <file alias="i18n/en.json">i18n/en.json</file>
     </qresource>
 </RCC>

@@ -1,6 +1,6 @@
 pkgbase = vigil-claude
 	pkgdesc = Read Claude Code chats and the changes they make
-	pkgver = 0.1.0
+	pkgver = 0.2.0
 	pkgrel = 1
 	url = https://github.com/bugenzi/vigil
 	arch = x86_64
@@ -15,7 +15,7 @@ pkgbase = vigil-claude
 	optdepends = neovim: open changed lines in the editor
 	optdepends = claude-code: send messages to Claude from Vigil
 	conflicts = vigil
-	source = vigil-0.1.0.tar.gz::https://github.com/bugenzi/vigil/archive/refs/tags/v0.1.0.tar.gz
-	sha256sums = 6483c1a1f6c706a83656bbda88b2d371d87c0aec04bb0b63e8bcdcca94702f7d
+	source = vigil-0.2.0.tar.gz::https://github.com/bugenzi/vigil/archive/refs/tags/v0.2.0.tar.gz
+	sha256sums = cd7db43aba7080f0d156a8e531acafc5146af648a2a7193273788405839fe734
 
 pkgname = vigil-claude

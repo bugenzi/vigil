@@ -41,6 +41,16 @@ Rectangle {
     // Bumped whenever the transcript's graph data changes.
     property int revision: 0
 
+    // Files git still shows as changed, so the map can say what is left to
+    // review or commit.
+    readonly property var uncommitted: {
+        const set = {};
+        for (const f of repo.files)
+            set[f.absPath] = true;
+        return set;
+    }
+    onUncommittedChanged: canvas.requestPaint()
+
     property int nodeCount: 0
     property int turnCount: 0
     property int fileCount: 0
@@ -63,8 +73,15 @@ Rectangle {
 
     // ---- Data -------------------------------------------------------------
 
+    // Only prompts that led Claude to a file belong on the map; the rest
+    // (questions, commands) would just float around as noise.
     function syncGraph() {
-        Sim.sync(sim, transcript.graphNodes, transcript.graphLinks, Date.now());
+        const links = transcript.graphLinks;
+        const linked = {};
+        for (const l of links)
+            linked[l.from] = true;
+        const nodes = transcript.graphNodes.filter(n => n.kind !== "turn" || linked[n.id]);
+        Sim.sync(sim, nodes, links, Date.now());
         let turns = 0, files = 0;
         const active = [];
         for (const n of sim.nodes) {
@@ -478,11 +495,21 @@ Rectangle {
                     bubbles.push({ group: g, x: x, y: y, r: f.r, count: f.count, edited: f.edited, a: a });
                 }
             }
-            // Nodes.
+            // Nodes. Files Claude touched long ago in the chat fade back, so
+            // where it worked lately stands out.
             const selected = view.selectedId;
+            let firstT = Infinity, lastT = -Infinity;
+            for (const n of sim.nodes) {
+                if (n.kind === "file" && n.data.timeMs > 0) {
+                    firstT = Math.min(firstT, n.data.timeMs);
+                    lastT = Math.max(lastT, n.data.timeMs);
+                }
+            }
+            const recency = n => n.kind !== "file" || !(lastT > firstT) ? 1
+                               : 0.45 + 0.55 * (n.data.timeMs - firstT) / (lastT - firstT);
             for (const n of sim.nodes) {
                 const ap = appear(n, now);
-                const a = n.lit * ap * (n.kind === "file" ? fileFade : 1);
+                const a = n.lit * ap * (n.kind === "file" ? fileFade * recency(n) : 1);
                 if (a < 0.02)
                     continue;
                 const r = n.r * nodeScale * (0.4 + 0.6 * ap);
@@ -507,11 +534,15 @@ Rectangle {
                     ctx.beginPath();
                     ctx.arc(x, y, r, 0, Math.PI * 2);
                     ctx.fill();
-                    // Changed files wear a ring; read-only files don't.
+                    // Changed files wear a ring; read-only files don't. The
+                    // ring is in the accent while git still shows the change,
+                    // faint once it is committed, and heavier for a file
+                    // edited three times or more.
                     if (n.data.edits > 0) {
-                        ctx.strokeStyle = String(Style.text);
-                        ctx.globalAlpha = a * 0.75;
-                        ctx.lineWidth = 1.4;
+                        const open = !!view.uncommitted[n.data.path];
+                        ctx.strokeStyle = open ? accent : String(Style.faint);
+                        ctx.globalAlpha = a * (open ? 1 : 0.6);
+                        ctx.lineWidth = n.data.edits >= 3 ? 2.6 : 1.4;
                         ctx.beginPath();
                         ctx.arc(x, y, r + 3, 0, Math.PI * 2);
                         ctx.stroke();
@@ -921,6 +952,8 @@ Rectangle {
             parts.push(d.dir);
         parts.push(qsTr("Read %1").arg(d.reads));
         parts.push(d.created ? qsTr("Created") : qsTr("Edited %1").arg(d.edits));
+        if (d.edits > 0)
+            parts.push(view.uncommitted[d.path] ? qsTr("not committed yet") : qsTr("committed"));
         return parts.join(" · ");
     }
 

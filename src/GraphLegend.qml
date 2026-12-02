@@ -134,7 +134,7 @@ Rectangle {
             spacing: Style.gap
             Entry { shape: "square"; text: qsTr("Your prompt") }
             Entry { shape: "dot"; text: qsTr("File") }
-            Entry { shape: "ring"; text: qsTr("Changed file") }
+            Entry { shape: "ring"; text: qsTr("Changed file, bright until committed") }
             Entry { shape: "read"; text: qsTr("Read") }
             Entry { shape: "edit"; text: qsTr("Edited") }
             Entry { shape: "create"; text: qsTr("Created") }

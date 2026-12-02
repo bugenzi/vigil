@@ -1,5 +1,5 @@
 pkgname=vigil
-pkgver=0.1.0
+pkgver=0.2.0
 pkgrel=1
 pkgdesc='Read Claude Code chats and the changes they make'
 # Formerly War Room.

@@ -26,6 +26,7 @@ Chat *Chats::open() const {
 bool Chats::running() const { return open() && open()->running(); }
 QString Chats::status() const { return open() ? open()->status() : QString(); }
 QString Chats::error() const { return open() ? open()->error() : QString(); }
+qint64 Chats::startedAt() const { return open() ? open()->startedAt() : 0; }
 QStringList Chats::queued() const { return open() ? open()->queued() : QStringList(); }
 
 void Chats::setPermissionMode(const QString &mode) { m_settings.setPermissionMode(mode); }

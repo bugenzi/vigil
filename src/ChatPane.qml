@@ -499,15 +499,15 @@ Rectangle {
                     onClicked: win.setSidebar(true)
                 }
 
-                Text {
+                DecodeText {
                     id: titleText
                     Layout.fillWidth: true
                     Layout.minimumWidth: Style.base * 6
                     maximumLineCount: 1
                     ToolTip.visible: titleHover.hovered && (truncated || !crumbs.visible) && win.folder !== ""
-                    ToolTip.text: text + "\n" + Style.shortPath(win.folder)
+                    ToolTip.text: value + "\n" + Style.shortPath(win.folder)
                     HoverHandler { id: titleHover }
-                    text: !pane.hasChat ? qsTr("New chat")
+                    value: !pane.hasChat ? qsTr("New chat")
                         : transcript.isAgent ? qsTr("Helper: %1").arg(pane.agentTitle(transcript.file))
                         : (transcript.title || qsTr("Untitled chat"))
                     elide: Text.ElideRight
@@ -682,11 +682,9 @@ Rectangle {
                             anchors.verticalCenter: parent.verticalCenter
                             x: 10
                             spacing: 8
-                            BusyIndicator {
+                            InkSpinner {
                                 visible: slot.run.working
                                 running: visible
-                                width: 16
-                                height: 16
                                 anchors.verticalCenter: parent.verticalCenter
                             }
                             Text {
@@ -767,17 +765,43 @@ Rectangle {
                     Layout.fillWidth: true
                     visible: chat.running
                     spacing: Style.gap
-                    BusyIndicator {
+                    id: workingRow
+                    // How long this reply has been going, so a long wait
+                    // reads as work and not as a hang.
+                    property int seconds: 0
+                    Timer {
+                        interval: 1000
+                        repeat: true
+                        triggeredOnStart: true
+                        running: chat.running
+                        onTriggered: workingRow.seconds = Math.max(0, Math.round((Date.now() - chat.startedAt) / 1000))
+                    }
+                    InkSpinner {
                         Layout.preferredWidth: Style.buttonHeight
-                        Layout.preferredHeight: Style.buttonHeight
-                        padding: 4
                         running: chat.running
                     }
-                    BodyText {
+                    DecodeText {
                         Layout.fillWidth: true
-                        text: chat.status || qsTr("Working…")
+                        value: chat.status || qsTr("Working…")
                         color: Style.dim
+                        font.family: Style.uiFont
+                        font.pixelSize: Style.base
+                        font.letterSpacing: Style.letterSpacing
+                        lineHeight: Style.lineHeight
                         wrapMode: Text.Wrap
+                        maximumLineCount: 2
+                        elide: Text.ElideRight
+                        textFormat: Text.PlainText
+                    }
+                    Text {
+                        visible: chat.running && workingRow.seconds >= 3
+                        text: workingRow.seconds < 60
+                              ? qsTr("%1s").arg(workingRow.seconds)
+                              : qsTr("%1m %2s").arg(Math.floor(workingRow.seconds / 60)).arg(workingRow.seconds % 60)
+                        color: Style.faint
+                        font.family: Style.uiFont
+                        font.pixelSize: Style.small
+                        font.features: { "tnum": 1 }
                     }
                     QuietButton {
                         compact: true
@@ -872,7 +896,6 @@ Rectangle {
                     id: jumpPill
                     visible: !list.atBottom && list.count > 0
                     Layout.alignment: Qt.AlignHCenter
-                    primary: true
                     compact: true
                     text: "↓ " + qsTr("Jump to latest")
                     onClicked: list.toEnd()

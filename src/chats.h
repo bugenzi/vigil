@@ -18,6 +18,8 @@ class Chats : public QObject {
     Q_PROPERTY(QString status READ status NOTIFY currentStateChanged)
     Q_PROPERTY(QString error READ error NOTIFY currentStateChanged)
     Q_PROPERTY(QStringList queued READ queued NOTIFY currentStateChanged)
+    // When the open chat's running reply started, in ms since the epoch.
+    Q_PROPERTY(qint64 startedAt READ startedAt NOTIFY currentStateChanged)
     Q_PROPERTY(QString permissionMode READ permissionMode WRITE setPermissionMode NOTIFY settingsChanged)
     Q_PROPERTY(QString model READ model WRITE setModel NOTIFY settingsChanged)
     Q_PROPERTY(QString effort READ effort WRITE setEffort NOTIFY settingsChanged)
@@ -34,6 +36,7 @@ public:
     QString status() const;
     QString error() const;
     QStringList queued() const;
+    qint64 startedAt() const;
     QString permissionMode() const { return m_settings.permissionMode(); }
     void setPermissionMode(const QString &mode);
     QString model() const { return m_settings.model(); }

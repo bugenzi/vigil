@@ -245,12 +245,12 @@ QtObject {
     // Links: the theme's accent softened toward the text colour, so they
     // read on the dark background and still stand out. Always underlined.
     readonly property color link: Qt.tint(text, tint(theme.accent, 0.7))
-    // Skills get their own soft violet, so they stand apart from file
-    // edits (the accent) and errors (red). Always with a word beside it.
-    readonly property color skillTone: "#b49bf0"
-    // Card backgrounds: your own skills tinted more, other skills a little.
-    readonly property color skillBg: Qt.tint(panel, tint(skillTone, 0.11))
-    readonly property color skillBgSoft: Qt.tint(panel, tint(skillTone, 0.05))
+    // Skills are printed in bone, the second ink, so they stand apart from
+    // file edits (the accent) and errors (red). Always with a word beside it.
+    readonly property color skillTone: "#cdbf9c"
+    // Card backgrounds: your own skills barely warmed, other skills bare.
+    readonly property color skillBg: Qt.tint(panel, tint(skillTone, 0.04))
+    readonly property color skillBgSoft: "transparent"
 
     // `c` with alpha `a`, for soft accent tints.
     function tint(c, a) {
@@ -301,7 +301,7 @@ QtObject {
         case "untracked": return addedBar;
         case "deleted": return removedBar;
         case "conflicted": return warnText;
-        default: return "#6cb6ff";
+        default: return Qt.tint(dim, tint(theme.accent, 0.6));
         }
     }
 

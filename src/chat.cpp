@@ -1,5 +1,6 @@
 #include "chat.h"
 
+#include <QDateTime>
 #include <QDir>
 #include <QFileInfo>
 #include <QJsonArray>
@@ -203,6 +204,7 @@ void Chat::start(const QString &sessionId, const QString &cwd, const QString &te
     m_buffer.clear();
     m_stopping = false;
     m_process.setWorkingDirectory(cwd);
+    m_startedAt = QDateTime::currentMSecsSinceEpoch();
     m_process.start(m_claude, arguments(sessionId, text));
     // Claude waits on stdin when it is a pipe, so close it right away.
     m_process.closeWriteChannel();

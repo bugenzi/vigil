@@ -66,7 +66,7 @@ Rectangle {
             Layout.bottomMargin: 4
             text: win.skills.length === 0
                   ? qsTr("No skills found. Skills live in ~/.claude/skills and in a project's .claude/skills.")
-                  : qsTr("Skills Claude can use here. Tinted ones are yours.")
+                  : qsTr("Skills Claude can use here. A filled mark means you or this project wrote it.")
             wrapMode: Text.Wrap
             color: Style.dim
             font.family: Style.uiFont
@@ -97,16 +97,15 @@ Rectangle {
 
     Component {
         id: header
-        Text {
-            topPadding: Style.pad
-            bottomPadding: 6
-            leftPadding: Style.pad
-            text: parent ? parent.modelData.title : ""
-            color: Style.faint
-            font.family: Style.uiFont
-            font.pixelSize: Style.small
-            font.weight: Font.Medium
-            font.letterSpacing: Style.letterSpacing
+        Item {
+            implicitHeight: heading.implicitHeight + Style.pad + 6
+            SectionLabel {
+                id: heading
+                x: Style.pad
+                y: Style.pad
+                width: parent.width - 2 * Style.pad
+                text: parent.parent ? parent.parent.modelData.title : ""
+            }
         }
     }
 
@@ -119,29 +118,42 @@ Rectangle {
             readonly property var skill: entry.skill || ({})
             readonly property var use: isUse ? entry.use : pane.usedNames[skill.name]
             readonly property bool custom: !!skill.custom
-            implicitHeight: card.implicitHeight + 6
+            implicitHeight: card.implicitHeight
 
             Rectangle {
                 id: card
                 x: Style.pad
                 width: parent.width - 2 * Style.pad
-                implicitHeight: body.implicitHeight + 16
-                radius: Style.radius
-                color: mouse.containsMouse ? Style.hover
-                     : rowItem.custom ? Style.skillBg : Style.panel
-                border.color: rowItem.custom ? Style.tint(Style.skillTone, 0.45) : Style.line
+                implicitHeight: body.implicitHeight + 20
+                radius: Style.radiusSmall
+                color: mouse.containsMouse ? Style.hover : "transparent"
+                // A hairline under each skill, like rows in a ledger.
+                Rectangle {
+                    anchors.bottom: parent.bottom
+                    width: parent.width
+                    height: 1
+                    color: Style.hairline
+                }
+
+                InkMark {
+                    x: 2
+                    y: 10 + (nameText.implicitHeight - height) / 2
+                    filled: rowItem.custom
+                    tone: rowItem.custom ? Style.skillTone : Style.faint
+                }
 
                 ColumnLayout {
                     id: body
-                    x: 12
-                    y: 8
-                    width: parent.width - 24
+                    x: Style.base + 6
+                    y: 10
+                    width: parent.width - x - 8
                     spacing: 3
 
                     RowLayout {
                         Layout.fillWidth: true
                         spacing: 8
                         Text {
+                            id: nameText
                             Layout.fillWidth: true
                             text: rowItem.skill.name || ""
                             elide: Text.ElideRight
@@ -154,7 +166,6 @@ Rectangle {
                             visible: rowItem.custom
                             text: rowItem.skill.source === "project" ? qsTr("this project's") : qsTr("yours")
                             tone: Style.skillTone
-                            filled: true
                         }
                         TagLabel {
                             visible: !rowItem.isUse && !!rowItem.use
@@ -169,7 +180,7 @@ Rectangle {
                         text: !rowItem.use ? ""
                               : (rowItem.use.byYou ? qsTr("You asked for it") : qsTr("Claude chose it"))
                                 + (rowItem.use.count > 1 ? " · " + qsTr("%1 times").arg(rowItem.use.count) : "")
-                        color: Style.skillTone
+                        color: Style.dim
                         font.family: Style.uiFont
                         font.pixelSize: Style.small
                         font.letterSpacing: Style.letterSpacing

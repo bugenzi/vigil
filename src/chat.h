@@ -36,6 +36,8 @@ public:
     ~Chat() override;
 
     bool running() const;
+    // When the reply now running started, in ms since the epoch.
+    qint64 startedAt() const { return m_startedAt; }
     QString status() const { return m_status; }
     QString error() const { return m_error; }
     QString permissionMode() const { return m_permissionMode; }
@@ -110,5 +112,6 @@ private:
     QList<Pending> m_queue;
     // The chat the last reply belongs to, learned from the init event when
     // it was a new chat, and the folder it ran in.
+    qint64 m_startedAt = 0;
     QString m_startedSession, m_cwd;
 };

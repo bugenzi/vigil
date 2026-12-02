@@ -32,6 +32,11 @@
         <file alias="UsageLine.qml">UsageLine.qml</file>
         <file alias="WorkLogPane.qml">WorkLogPane.qml</file>
         <file alias="SkillsPane.qml">SkillsPane.qml</file>
+        <file alias="InkSpinner.qml">InkSpinner.qml</file>
+        <file alias="DecodeText.qml">DecodeText.qml</file>
+        <file alias="SectionLabel.qml">SectionLabel.qml</file>
+        <file alias="InkMark.qml">InkMark.qml</file>
+        <file alias="grain.png">grain.png</file>
         <file alias="i18n/en.json">i18n/en.json</file>
     </qresource>
 </RCC>

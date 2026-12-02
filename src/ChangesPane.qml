@@ -276,18 +276,14 @@ Rectangle {
                 section.delegate: Item {
                     required property string section
                     width: ListView.view.width
-                    height: groupText.implicitHeight + 16
-                    Text {
+                    height: groupText.implicitHeight + 18
+                    SectionLabel {
                         id: groupText
                         x: Style.pad
+                        width: parent.width - 2 * Style.pad
                         anchors.bottom: parent.bottom
-                        anchors.bottomMargin: 4
+                        anchors.bottomMargin: 6
                         text: parent.section
-                        color: Style.dim
-                        font.family: Style.uiFont
-                        font.pixelSize: Style.small
-                        font.weight: Font.Medium
-                        font.letterSpacing: Style.letterSpacing
                     }
                 }
 
@@ -308,15 +304,22 @@ Rectangle {
                     readonly property bool byClaude: transcript.touchedFiles.indexOf(absPath) >= 0
 
                     width: ListView.view.width
-                    height: Math.max(Style.rowHeight + 8, fileCol.implicitHeight + 14)
+                    height: Math.max(Style.rowHeight + 8, fileCol.implicitHeight + 16)
                     color: selected ? Style.selected : fileMouse.containsMouse ? Style.hover : "transparent"
                     Behavior on color { ColorAnimation { duration: 120 } }
 
                     Rectangle {
-                        width: 4
+                        width: 2
                         height: parent.height
                         color: theme.accent
                         visible: fileRow.selected
+                    }
+                    Rectangle {
+                        x: Style.pad
+                        anchors.bottom: parent.bottom
+                        width: parent.width - 2 * Style.pad
+                        height: 1
+                        color: Style.hairline
                     }
                     Rectangle {
                         anchors.fill: parent
@@ -346,9 +349,10 @@ Rectangle {
                         anchors.rightMargin: 8
                         spacing: 10
 
-                        TagLabel {
-                            Layout.preferredWidth: Style.base * 4.6
-                            text: Style.statusWord(fileRow.status)
+                        // Inked in for a new file; the word after the counts
+                        // says what happened.
+                        InkMark {
+                            filled: fileRow.status === "added" || fileRow.status === "untracked"
                             tone: Style.statusColor(fileRow.status)
                         }
 
@@ -388,7 +392,8 @@ Rectangle {
                         }
 
                         Text {
-                            text: [fileRow.additions > 0 ? "<font color='%1'>+%2</font>".arg(Style.addedBar).arg(fileRow.additions) : "",
+                            text: ["<font color='%1'>%2</font>".arg(Style.statusColor(fileRow.status)).arg(Style.statusWord(fileRow.status)),
+                                   fileRow.additions > 0 ? "<font color='%1'>+%2</font>".arg(Style.addedBar).arg(fileRow.additions) : "",
                                    fileRow.deletions > 0 ? "<font color='%1'>−%2</font>".arg(Style.removedBar).arg(fileRow.deletions) : ""]
                                   .filter(x => x).join(" ")
                             textFormat: Text.StyledText

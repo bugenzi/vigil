@@ -95,6 +95,7 @@ private slots:
         };
         put(project.path() + "/skills/deploy/SKILL.md", "---\ndescription: Ship it\n---\n");
         put(home.path() + "/skills/notes/SKILL.md", "---\ndescription: Take notes\n---\n");
+        put(home.path() + "/skills/folded/SKILL.md", "---\ndescription: >\n  Spans two\n  lines.\nname: folded\n---\n");
         put(home.path() + "/skills/synced/abc/pdf/SKILL.md", "---\ndescription: PDFs\n---\n");
         put(home.path() + "/skills/empty/README.md", "not a skill");
         put(home.path() + "/plugins/p1/skills/lint/SKILL.md", "# Lint things\n");
@@ -107,7 +108,8 @@ private slots:
             got << m.value("name").toString() + "|" + m.value("source").toString() + "|" +
                        (m.value("custom").toBool() ? "custom" : "-") + "|" + m.value("hint").toString();
         }
-        QCOMPARE(got, QStringList({"deploy|project|custom|Ship it", "notes|yours|custom|Take notes",
+        QCOMPARE(got, QStringList({"deploy|project|custom|Ship it", "folded|yours|custom|Spans two lines.",
+                                   "notes|yours|custom|Take notes",
                                    "pdf|anthropic|-|PDFs", "tidy:lint|plugin|-|Lint things"}));
     }
     void linksAreRecolored() {

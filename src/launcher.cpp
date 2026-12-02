@@ -1,5 +1,7 @@
 #include "launcher.h"
 
+#include <QRegularExpression>
+
 #include <QClipboard>
 #include <QDateTime>
 #include <QImage>
@@ -193,6 +195,19 @@ static QString describe(const QString &path) {
             }
             if (l.startsWith("description:")) {
                 QString d = l.mid(12).trimmed();
+                // A YAML block (">" or "|"): the text is on the indented
+                // lines that follow, joined into one line.
+                static const QRegularExpression block(QStringLiteral("^[>|][+-]?$"));
+                if (block.match(d).hasMatch()) {
+                    QStringList parts;
+                    for (int j = i + 1; j < lines.size(); ++j) {
+                        if (!lines[j].isEmpty() && !lines[j].at(0).isSpace())
+                            break;
+                        if (!lines[j].trimmed().isEmpty())
+                            parts << lines[j].trimmed();
+                    }
+                    return parts.join(' ');
+                }
                 if (d.size() >= 2 && (d.startsWith('"') || d.startsWith('\'')) && d.endsWith(d[0]))
                     d = d.mid(1, d.size() - 2);
                 return d;

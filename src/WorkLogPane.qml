@@ -392,18 +392,11 @@ Rectangle {
                 }
 
                 // ---- Files heading.
-                Text {
+                SectionLabel {
                     x: Style.pad
                     width: parent.width - 2 * Style.pad
-                    topPadding: 4
                     text: fileModel.count > 0 ? qsTr("Files Claude changed (%1)").arg(fileModel.count)
                                               : qsTr("Files Claude changed")
-                    wrapMode: Text.Wrap
-                    color: Style.dim
-                    font.family: Style.uiFont
-                    font.pixelSize: Style.small
-                    font.weight: Font.Medium
-                    font.letterSpacing: Style.letterSpacing
                 }
                 BodyText {
                     x: Style.pad
@@ -429,15 +422,22 @@ Rectangle {
 
                 objectName: "workFile:" + name
                 width: ListView.view.width
-                height: Math.max(Style.rowHeight + 8, rowLine.implicitHeight + 14)
+                height: Math.max(Style.rowHeight + 8, rowLine.implicitHeight + 18)
                 color: selected ? Style.selected : fileMouse.containsMouse ? Style.hover : "transparent"
                 Behavior on color { ColorAnimation { duration: 120 } }
 
                 Rectangle {
-                    width: 4
+                    width: 2
                     height: parent.height
                     color: theme.accent
                     visible: fileRow.selected
+                }
+                Rectangle {
+                    x: Style.pad
+                    anchors.bottom: parent.bottom
+                    width: parent.width - 2 * Style.pad
+                    height: 1
+                    color: Style.hairline
                 }
                 Rectangle {
                     anchors.fill: parent
@@ -469,11 +469,12 @@ Rectangle {
                     anchors.rightMargin: Style.pad
                     spacing: 10
 
-                    TagLabel {
+                    // Inked in for a file Claude made, open for one it changed;
+                    // the words on the right say which.
+                    InkMark {
                         Layout.alignment: Qt.AlignTop
-                        Layout.topMargin: 2
-                        Layout.preferredWidth: Style.base * 4.6
-                        text: fileRow.created ? qsTr("new") : qsTr("edited")
+                        Layout.topMargin: Math.round(Style.base * 0.35)
+                        filled: fileRow.created
                         tone: Style.statusColor(fileRow.created ? "added" : "modified")
                     }
 
@@ -509,7 +510,8 @@ Rectangle {
                         spacing: 0
                         Text {
                             Layout.alignment: Qt.AlignRight
-                            text: qsTr("%n edits", "", fileRow.edits) + " · " + Style.timeAgo(fileRow.lastMs)
+                            text: (fileRow.created ? qsTr("new") : qsTr("edited")) + " · "
+                                  + qsTr("%n edits", "", fileRow.edits) + " · " + Style.timeAgo(fileRow.lastMs)
                             color: Style.dim
                             font.family: Style.uiFont
                             font.pixelSize: Style.small

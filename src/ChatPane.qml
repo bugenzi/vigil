@@ -675,9 +675,9 @@ Rectangle {
                         width: pane.columnWidth
                         height: Style.buttonHeight + 4
                         radius: Style.radiusSmall
-                        color: foldMouse.containsMouse ? Style.hover : "transparent"
-                        border.width: 1
-                        border.color: Style.hairline
+                        color: "transparent"
+                        border.width: foldMouse.containsMouse ? 1 : 0
+                        border.color: Style.line
                         Row {
                             anchors.verticalCenter: parent.verticalCenter
                             x: 10
@@ -999,11 +999,16 @@ Rectangle {
                             // Our own frame: Material's outline is drawn lower
                             // than the box, which pushed the text against the
                             // top edge.
-                            background: Rectangle {
-                                radius: Math.max(4, theme.radius)
-                                color: Style.raised
-                                border.width: composer.activeFocus ? 2 : 1
-                                border.color: composer.activeFocus ? theme.accent : Style.hairline
+                            // No box: the words sit on one ruled line, which
+                            // takes the accent while you write.
+                            background: Item {
+                                Rectangle {
+                                    anchors.left: parent.left
+                                    anchors.right: parent.right
+                                    anchors.bottom: parent.bottom
+                                    height: 1
+                                    color: composer.activeFocus ? theme.accent : Style.line
+                                }
                             }
                             leftPadding: 12
                             rightPadding: 12
@@ -1177,7 +1182,7 @@ Rectangle {
                         visible: voice.available && !transcript.isAgent
                         text: voice.listening ? qsTr("■ Stop talking")
                             : voice.phase === "processing" ? qsTr("Writing…") : qsTr("● Talk")
-                        labelColor: voice.listening ? Style.warnText : Style.text
+                        labelColor: voice.listening ? Style.warnText : hovered ? Style.text : Style.dim
                         ToolTip.visible: hovered
                         ToolTip.text: qsTr("Talk instead of typing (Ctrl+M)")
                         onClicked: pane.talk()
@@ -1201,24 +1206,14 @@ Rectangle {
                     Layout.fillWidth: true
                     spacing: Style.gap
 
-                    // The mode as a pill: a mark and a word. Bypass is in
-                    // the warning colour, with a warning sign.
+                    // The mode as a word with a ▾. Bypass is in the
+                    // warning colour, with a warning sign.
                     QuietButton {
                         id: modePill
                         readonly property bool risky: chat.permissionMode === "bypassPermissions"
                         compact: true
                         text: pane.modeLabel(chat.permissionMode) + "  ▾"
-                        labelColor: risky ? Style.warnText : Style.text
-                        tone: risky ? Style.tint(Style.warnText, 0.18) : Style.button
-                        background: Rectangle {
-                            radius: height / 2
-                            color: modePill.down ? Style.line : modePill.hovered && !modePill.risky ? Style.buttonHover : modePill.tone
-                            border.width: modePill.visualFocus ? 2 : 1
-                            border.color: modePill.visualFocus ? theme.accent
-                                        : modePill.risky ? Style.warnText : Style.line
-                        }
-                        leftPadding: 12
-                        rightPadding: 12
+                        labelColor: risky ? Style.warnText : hovered ? Style.text : Style.dim
                         ToolTip.visible: hovered
                         ToolTip.text: pane.modeInfo(chat.permissionMode).tip + "\n" + qsTr("Shift+Tab changes the mode.")
                         onClicked: modeMenu.open()
@@ -1275,7 +1270,7 @@ Rectangle {
                     QuietButton {
                         compact: true
                         text: chat.plainWords ? qsTr("✓ Plain words") : qsTr("Plain words")
-                        labelColor: chat.plainWords ? theme.accent : Style.text
+                        labelColor: chat.plainWords ? Style.text : hovered ? Style.text : Style.dim
                         ToolTip.visible: hovered
                         ToolTip.text: qsTr("Ask Claude to answer in short sentences and simple words.")
                         onClicked: chat.plainWords = !chat.plainWords

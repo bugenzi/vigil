@@ -34,25 +34,22 @@ Item {
 
     Component {
         id: userView
-        Rectangle {
-            implicitHeight: userCol.implicitHeight + 14
-            radius: Style.radius
-            color: Style.raised
-            border.color: Style.hairline
-            // A thin accent edge marks your own words, beside the "You" label.
+        Item {
+            implicitHeight: userCol.implicitHeight + 12
+            // Your words hang from one straight line, like a margin rule;
+            // no box around them.
             Rectangle {
                 x: 0
-                y: Style.radiusSmall
-                width: 2
-                height: parent.height - 2 * Style.radiusSmall
-                radius: 1
-                color: Style.tint(theme.accent, 0.85)
+                y: 6
+                width: 1
+                height: parent.height - 12
+                color: theme.accent
             }
             Column {
                 id: userCol
-                x: 12
-                y: 7
-                width: parent.width - 24
+                x: 16
+                y: 6
+                width: parent.width - 20
                 spacing: 2
                 // In a helper agent's log the first "user" message is the
                 // task the main chat gave it, not something you wrote.
@@ -81,25 +78,79 @@ Item {
                 Item {
                     width: parent.width
                     height: Math.max(nameLabel.implicitHeight, copyButton.implicitHeight)
+                    // An open diamond marks Claude's words: one small,
+                    // exact shape, the way a tattoo is a single line.
+                    Rectangle {
+                        id: mark
+                        anchors.verticalCenter: parent.verticalCenter
+                        x: 2
+                        width: 7
+                        height: 7
+                        rotation: 45
+                        color: "transparent"
+                        border.width: 1
+                        border.color: theme.accent
+                        antialiasing: true
+                    }
                     SpeakerLabel {
                         id: nameLabel
                         anchors.verticalCenter: parent.verticalCenter
+                        anchors.left: mark.right
+                        anchors.leftMargin: 10
                         text: qsTr("Claude")
                     }
                     QuietButton {
                         id: copyButton
+                        property bool copied: false
                         anchors.right: parent.right
                         anchors.verticalCenter: parent.verticalCenter
                         compact: true
-                        flat: true
-                        text: qsTr("Copy")
-                        opacity: asstHover.hovered || hovered ? 1 : 0.35
+                        implicitWidth: implicitHeight
+                        Accessible.name: qsTr("Copy")
+                        // Two offset squares, drawn in line like the marks;
+                        // a check for a moment once copied.
+                        contentItem: Item {
+                            Rectangle {
+                                visible: !copyButton.copied
+                                x: Math.round(parent.width / 2 - 3)
+                                y: Math.round(parent.height / 2 - 6)
+                                width: 9
+                                height: 9
+                                color: "transparent"
+                                border.width: 1
+                                border.color: copyButton.labelColor
+                            }
+                            Rectangle {
+                                visible: !copyButton.copied
+                                x: Math.round(parent.width / 2 - 6)
+                                y: Math.round(parent.height / 2 - 3)
+                                width: 9
+                                height: 9
+                                color: Style.window
+                                border.width: 1
+                                border.color: copyButton.labelColor
+                            }
+                            Text {
+                                visible: copyButton.copied
+                                anchors.centerIn: parent
+                                text: "✓"
+                                color: Style.text
+                                font.pixelSize: Style.small
+                            }
+                        }
+                        opacity: asstHover.hovered || hovered || copied || visualFocus ? 1 : 0
                         Behavior on opacity { NumberAnimation { duration: Style.fast } }
                         ToolTip.visible: hovered
                         ToolTip.text: qsTr("Copy the whole reply. Or select any part with the mouse.")
+                        Timer {
+                            id: copiedTimer
+                            interval: 1400
+                            onTriggered: copyButton.copied = false
+                        }
                         onClicked: {
                             launcher.copy(row.body);
-                            win.toast(qsTr("Copied"));
+                            copied = true;
+                            copiedTimer.restart();
                         }
                     }
                 }

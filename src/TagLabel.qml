@@ -6,11 +6,11 @@ Rectangle {
     property alias text: word.text
     property color tone: Style.dim
     property bool filled: false
-    implicitWidth: word.implicitWidth + 12
+    implicitWidth: word.implicitWidth + (filled ? 12 : 0)
     implicitHeight: word.implicitHeight + 2
     radius: Math.min(4, theme.radius)
-    // A soft tint, no outline: the word carries the meaning.
-    color: filled ? tone : Style.tint(tone, 0.13)
+    // Just the word in its tone; the word carries the meaning.
+    color: filled ? tone : "transparent"
     Text {
         id: word
         anchors.centerIn: parent

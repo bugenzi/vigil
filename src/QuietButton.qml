@@ -14,7 +14,8 @@ Button {
     // The word's colour; a warning pill sets its own.
     property color labelColor: !enabled ? Style.faint
                              : primary ? theme.accentForeground
-                             : danger ? Style.removedBar : Style.text
+                             : danger ? Style.removedBar
+                             : hovered || visualFocus ? Style.text : Style.dim
 
     Material.roundedScale: theme.radius
     topInset: 0
@@ -45,21 +46,20 @@ Button {
         verticalAlignment: Text.AlignVCenter
         elide: Text.ElideRight
     }
-    // Plain buttons are quiet: a faint surface and a 1 px hairline that
-    // brighten on hover. `flat` drops both until the pointer is over it.
+    // Plain buttons are just their word, like ink on the page: no surface
+    // and no outline until the pointer comes near, then a 1 px hairline.
+    // Only `primary` is a solid shape, so the one main action stands out.
     background: Rectangle {
         readonly property bool plain: !control.primary && Qt.colorEqual(control.tone, Style.button)
         radius: Style.radiusSmall
-        color: !control.enabled ? (control.flat ? "transparent" : Style.panel)
+        color: !control.enabled ? "transparent"
              : control.primary && control.hovered ? Qt.lighter(theme.accent, 1.1)
              : control.primary ? (control.down ? Qt.darker(theme.accent, 1.15) : theme.accent)
-             : control.down ? Style.line
-             : control.hovered ? (plain ? Style.buttonHover : Qt.lighter(control.tone, 1.15))
-             : control.flat && plain ? "transparent"
-             : control.tone
-        border.width: control.visualFocus ? 2 : (plain && !control.flat ? 1 : 0)
-        border.color: control.visualFocus ? (control.primary ? Style.text : theme.accent)
-                    : control.hovered ? Style.line : Style.hairline
+             : control.down ? Style.hover
+             : !plain ? (control.hovered ? Qt.lighter(control.tone, 1.15) : control.tone)
+             : "transparent"
+        border.width: control.visualFocus ? 2 : (plain && control.hovered && control.enabled ? 1 : 0)
+        border.color: control.visualFocus ? (control.primary ? Style.text : theme.accent) : Style.line
         Behavior on color { ColorAnimation { duration: Style.fast } }
     }
 }

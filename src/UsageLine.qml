@@ -87,14 +87,12 @@ Item {
                 Rectangle {
                     anchors.verticalCenter: parent.verticalCenter
                     width: Math.round(Style.base * 4)
-                    height: 6
-                    radius: 3
-                    color: Style.raised
-                    border.color: Style.line
+                    height: 1
+                    color: Style.line
                     Rectangle {
-                        width: Math.max(height, parent.width * line.used)
-                        height: parent.height
-                        radius: 3
+                        anchors.verticalCenter: parent.verticalCenter
+                        width: Math.max(2, parent.width * line.used)
+                        height: 2
                         color: line.tight ? Style.warnText : Style.dim
                         Behavior on width { NumberAnimation { duration: 300; easing.type: Easing.OutCubic } }
                     }

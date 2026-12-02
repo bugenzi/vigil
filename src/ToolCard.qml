@@ -30,9 +30,9 @@ Rectangle {
 
     implicitHeight: col.implicitHeight + 16
     radius: Math.min(8, Math.max(4, theme.radius))
-    color: isError ? Style.errorBg : customSkill ? Style.skillBg : isSkill ? Style.skillBgSoft : Style.panel
+    color: isError ? Style.errorBg : customSkill ? Style.skillBg : isSkill ? Style.skillBgSoft : "transparent"
     border.color: isError ? Style.tint(Style.removedBar, 0.6)
-                : isSkill ? Style.tint(Style.skillTone, customSkill ? 0.45 : 0.25) : Style.line
+                : isSkill ? Style.tint(Style.skillTone, customSkill ? 0.45 : 0.25) : Style.hairline
 
     Rectangle {
         visible: card.isError
@@ -71,8 +71,10 @@ Rectangle {
                 Layout.maximumWidth: col.width * 0.5
                 Layout.preferredHeight: Math.max(30, chipText.implicitHeight + 8)
                 radius: Math.min(6, theme.radius)
-                color: chipMouse.containsMouse ? Style.hover : Style.raised
-                border.color: chipMouse.containsMouse ? theme.accent : Style.line
+                // The file name alone, outlined only under the pointer.
+                color: "transparent"
+                border.width: chipMouse.containsMouse ? 1 : 0
+                border.color: theme.accent
                 Text {
                     id: chipText
                     anchors.fill: parent

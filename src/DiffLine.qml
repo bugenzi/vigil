@@ -28,7 +28,7 @@ Rectangle {
     }
 
     Rectangle {
-        width: 3
+        width: 2
         height: parent.height
         color: line.removed ? Style.removedBar : Style.addedBar
         visible: line.removed || line.added

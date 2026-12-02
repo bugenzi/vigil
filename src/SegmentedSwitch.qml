@@ -1,8 +1,8 @@
 import QtQuick
 
-// A row of choices where exactly one is on. The chosen one sits on a raised
-// surface, in brighter medium-weight text, with a short accent line under
-// its word, so it never rests on colour alone. Each segment sizes to its
+// A row of choices where exactly one is on. The chosen one is in brighter
+// medium-weight text with a short accent line under its word, so it never
+// rests on colour alone. No frame and no raised surface: words and a line. Each segment sizes to its
 // word unless `stretch` shares the width.
 Rectangle {
     id: seg
@@ -15,9 +15,7 @@ Rectangle {
     readonly property int segHeight: big ? Style.buttonHeight + 4 : Style.buttonHeight
     implicitHeight: segHeight + 4
     implicitWidth: segRow.implicitWidth + 4
-    radius: Style.radius
-    color: Style.window
-    border.color: Style.hairline
+    color: "transparent"
 
     Row {
         id: segRow
@@ -32,7 +30,7 @@ Rectangle {
                 width: seg.stretch ? (seg.width - 4) / seg.options.length : label.implicitWidth + 24
                 height: seg.segHeight
                 radius: Style.radiusSmall
-                color: on ? Style.selected : (pieceMouse.containsMouse ? Style.hover : "transparent")
+                color: "transparent"
                 Behavior on color { ColorAnimation { duration: Style.fast } }
                 Text {
                     id: label

@@ -232,13 +232,16 @@ QtObject {
     readonly property var groupColors: ["#7ea6d8", "#86c29b", "#d6b07a", "#b59ad6", "#d68f9e", "#78c2c2", "#c4c47c", "#9fb0c2"]
     readonly property color groupNeutral: "#98a2a9"
 
-    readonly property color removedBg: "#3a1d1f"
-    readonly property color removedBar: "#e5534b"
-    readonly property color addedBg: "#1b3326"
-    readonly property color addedBar: "#57ab5a"
-    readonly property color hunkBg: "#1a2430"
-    readonly property color errorBg: "#3a1d1f"
-    readonly property color warnText: "#f0b86e"
+    // Removed and added lines: a thin coloured edge, a − or +, and only a
+    // breath of tint, so a diff reads like ink rather than paint.
+    readonly property color removedBg: "#1c1516"
+    readonly property color removedBar: "#d4705c"
+    readonly property color addedBg: "#141a16"
+    readonly property color addedBar: "#8fb093"
+    readonly property color hunkBg: "#141a1e"
+    readonly property color errorBg: "#1c1516"
+    // Warnings lift toward bone instead of turning orange.
+    readonly property color warnText: "#d8c8a6"
     // Links: the theme's accent softened toward the text colour, so they
     // read on the dark background and still stand out. Always underlined.
     readonly property color link: Qt.tint(text, tint(theme.accent, 0.7))

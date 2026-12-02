@@ -463,8 +463,16 @@ Rectangle {
                             font.family: Style.uiFont
                             font.pixelSize: Style.base
                             font.letterSpacing: Style.letterSpacing
-                            Material.roundedScale: theme.radius
-                            Material.containerStyle: Material.Outlined
+                            // One ruled line, like the message box.
+                            background: Item {
+                                Rectangle {
+                                    anchors.left: parent.left
+                                    anchors.right: parent.right
+                                    anchors.bottom: parent.bottom
+                                    height: 1
+                                    color: message.activeFocus ? theme.accent : Style.line
+                                }
+                            }
                             Keys.onPressed: event => {
                                 if ((event.key === Qt.Key_Return || event.key === Qt.Key_Enter)
                                         && (event.modifiers & Qt.ControlModifier)) {

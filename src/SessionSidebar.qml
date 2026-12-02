@@ -184,8 +184,16 @@ Rectangle {
             topPadding: 6
             bottomPadding: 6
             implicitHeight: Style.rowHeight
-            Material.roundedScale: theme.radius
-            Material.containerStyle: Material.Outlined
+            // One ruled line, like the message box.
+            background: Item {
+                Rectangle {
+                    anchors.left: parent.left
+                    anchors.right: parent.right
+                    anchors.bottom: parent.bottom
+                    height: 1
+                    color: search.activeFocus ? theme.accent : Style.line
+                }
+            }
             onTextChanged: sidebar.sync()
             Keys.onDownPressed: list.forceActiveFocus()
             Keys.onReturnPressed: {

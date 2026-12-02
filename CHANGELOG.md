@@ -2,6 +2,15 @@
 
 All notable changes to Vigil. Versions follow [Semantic Versioning](https://semver.org).
 
+## Unreleased
+
+### Fixed
+- Plain web addresses in replies are clickable links.
+- In Git, the "Not staged yet" heading stays in view when its first file is
+  selected.
+- The keyboard-focus outline around a row is a soft hairline instead of a
+  heavy frame.
+
 ## 0.2.0 (2026-12-02)
 
 ### Changed

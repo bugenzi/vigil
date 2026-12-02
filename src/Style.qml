@@ -324,8 +324,19 @@ QtObject {
             if (inCode)
                 return line;
             const m = /^\s{0,3}#{1,6}\s+(.*?)\s*#*\s*$/.exec(line);
-            return m && m[1] ? "**" + m[1] + "**" : line;
+            return linkify(m && m[1] ? "**" + m[1] + "**" : line);
         }).join("\n");
+    }
+
+    // Makes bare web addresses clickable, as they are in a browser or the
+    // Claude app; Qt's Markdown only links ones written as <url> or [text](url).
+    // Addresses inside `code`, or already part of a link, are left alone, and
+    // trailing punctuation stays outside the link.
+    function linkify(line) {
+        if (line.indexOf("http") < 0)
+            return line;
+        const bare = /(^|[^(<\[\w\/])(https?:\/\/[^\s<>()\[\]`]*[^\s<>()\[\]`.,;:!?'"*_])/g;
+        return line.split("`").map((seg, i) => i % 2 ? seg : seg.replace(bare, "$1<$2>")).join("`");
     }
 
     // Splits Markdown into text parts and fenced code blocks, so code can be

@@ -31,7 +31,7 @@ Rectangle {
         for (let i = 0; i < fileModel.count; ++i) {
             if (fileModel.get(i).absPath === absPath) {
                 fileList.currentIndex = i;
-                Qt.callLater(() => fileList.positionViewAtIndex(i, ListView.Contain));
+                Qt.callLater(() => pane.revealFile(i));
                 return;
             }
         }
@@ -46,7 +46,21 @@ Rectangle {
         const i = Math.max(0, Math.min(fileModel.count - 1, fileList.currentIndex + delta));
         fileList.currentIndex = i;
         selectedAbs = fileModel.get(i).absPath;
+        revealFile(i);
+    }
+
+    // Scrolls file `i` into view. The first file of a group also brings its
+    // heading ("Not staged yet", "Ready to commit"), which positionViewAtIndex
+    // alone would leave just above the top edge.
+    function revealFile(i) {
         fileList.positionViewAtIndex(i, ListView.Contain);
+        const row = fileList.itemAtIndex(i);
+        const first = i === 0 || fileModel.get(i - 1).group !== fileModel.get(i).group;
+        if (!row || !first)
+            return;
+        const top = row.y - fileList.sectionHeight;
+        if (top < fileList.contentY)
+            fileList.contentY = Math.max(fileList.originY, top);
     }
 
     // Stage when it has unstaged work, otherwise unstage: one key, and the
@@ -249,7 +263,9 @@ Rectangle {
                 ScrollBar.vertical: ScrollBar {}
                 // The list settles its height after a selection; keep the
                 // selected file in view when it does.
-                onHeightChanged: if (currentIndex >= 0) positionViewAtIndex(currentIndex, ListView.Contain)
+                onHeightChanged: if (currentIndex >= 0) pane.revealFile(currentIndex)
+                // Height of a group heading, so revealFile can keep it in view.
+                property real sectionHeight: 0
 
                 Keys.onPressed: event => {
                     if (event.key === Qt.Key_J || event.key === Qt.Key_Down || event.key === Qt.Key_BracketRight) {
@@ -277,6 +293,7 @@ Rectangle {
                     required property string section
                     width: ListView.view.width
                     height: groupText.implicitHeight + 18
+                    Component.onCompleted: ListView.view.sectionHeight = height
                     SectionLabel {
                         id: groupText
                         x: Style.pad
@@ -324,9 +341,11 @@ Rectangle {
                     Rectangle {
                         anchors.fill: parent
                         color: "transparent"
-                        border.width: 2
-                        border.color: theme.accent
-                        radius: Math.min(4, theme.radius)
+                        // Keyboard focus: a hairline, enough to find your place without
+                        // boxing the row in.
+                        border.width: 1
+                        border.color: Style.tint(theme.accent, 0.55)
+                        radius: Style.radiusSmall
                         visible: fileList.activeFocus && fileList.currentIndex === fileRow.index
                     }
 

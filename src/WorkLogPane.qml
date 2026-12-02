@@ -442,9 +442,11 @@ Rectangle {
                 Rectangle {
                     anchors.fill: parent
                     color: "transparent"
-                    border.width: 2
-                    border.color: theme.accent
-                    radius: Math.min(4, theme.radius)
+                    // Keyboard focus: a hairline, enough to find your place without
+                    // boxing the row in.
+                    border.width: 1
+                    border.color: Style.tint(theme.accent, 0.55)
+                    radius: Style.radiusSmall
                     visible: fileList.activeFocus && fileList.currentIndex === fileRow.index
                 }
 

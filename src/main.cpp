@@ -10,7 +10,7 @@
 #include <QQuickStyle>
 #include <QUrl>
 
-#include "chat.h"
+#include "chats.h"
 #include "launcher.h"
 #include "repo.h"
 #include "sessions.h"
@@ -51,7 +51,7 @@ int main(int argc, char *argv[]) {
     Sessions sessions;
     Transcript transcript;
     Repo repo;
-    Chat chat;
+    Chats chats;
     Launcher launcher;
     Voice voice;
 
@@ -63,7 +63,7 @@ int main(int argc, char *argv[]) {
     context->setContextProperty("sessions", &sessions);
     context->setContextProperty("transcript", &transcript);
     context->setContextProperty("repo", &repo);
-    context->setContextProperty("chat", &chat);
+    context->setContextProperty("chat", &chats);
     context->setContextProperty("launcher", &launcher);
     context->setContextProperty("voice", &voice);
     // A folder passed on the command line opens its newest chat first.

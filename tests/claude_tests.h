@@ -10,6 +10,7 @@
 #include <QtTest>
 
 #include "chat.h"
+#include "chats.h"
 #include "sessions.h"
 #include "transcript.h"
 
@@ -550,6 +551,62 @@ private slots:
         QCOMPARE(failed.first().first().toString(), QString("lost?"));
     }
 
+    void chatsRunSideBySide() {
+        QTemporaryDir dir;
+        const QString script = fakeSlowClaude(dir);
+        Chats chats(nullptr, script);
+        QSignalSpy started(&chats, &Chats::sessionStarted);
+
+        chats.setCurrent("chat-a");
+        chats.send("chat-a", dir.path(), "for a");
+        QVERIFY(chats.running());
+
+        // A new chat opened while chat-a works starts at once, on its own.
+        chats.setCurrent("");
+        chats.newChat();
+        QVERIFY(!chats.running());
+        chats.send("", dir.path(), "for new");
+        QVERIFY(chats.running());
+        QVERIFY(chats.queued().isEmpty());
+
+        // Stopping it leaves chat-a working.
+        QTRY_COMPARE(started.count(), 1);
+        const QString fresh = started.first().first().toString();
+        chats.stop();
+        chats.setCurrent("chat-a");
+        QVERIFY(chats.running());
+        QTRY_VERIFY(!chats.running());
+
+        // The new chat's message never went into chat-a.
+        QVERIFY(fresh.startsWith("new-"));
+        QCOMPARE(readFile(dir.path() + "/sent.txt"), QByteArray("for a in chat-a\n"));
+    }
+
+    void chatsKeepANewChatTogether() {
+        QTemporaryDir dir;
+        const QString script = fakeSlowClaude(dir);
+        Chats chats(nullptr, script);
+        QSignalSpy started(&chats, &Chats::sessionStarted);
+
+        // A second message typed before the new chat has its id joins it.
+        chats.send("", dir.path(), "first");
+        chats.send("", dir.path(), "second");
+        QCOMPARE(chats.queued(), QStringList{"second"});
+        QTRY_COMPARE(started.count(), 1);
+        const QByteArray id = started.first().first().toString().toUtf8();
+        QTRY_VERIFY(chats.queued().isEmpty() && !chats.running());
+
+        // A new chat left while it starts doesn't pull the window back.
+        chats.newChat();
+        chats.send("", dir.path(), "left behind");
+        chats.newChat();
+        QVERIFY(!chats.running());
+        QTest::qWait(600);
+        QCOMPARE(started.count(), 1);
+
+        QVERIFY(readFile(dir.path() + "/sent.txt").startsWith("first in " + id + "\nsecond in " + id + "\n"));
+    }
+
 // moc stumbles over the quote-heavy raw strings below and then misses the
 // whole class, and it has no use for plain helpers, so it skips them.
 #ifndef Q_MOC_RUN
@@ -563,6 +620,24 @@ private:
         QFile file(path);
         QVERIFY(file.open(QIODevice::WriteOnly | QIODevice::Append));
         file.write(contents);
+    }
+    // A claude that takes a moment, makes up an id for a new chat, and logs
+    // each message with the chat it went into.
+    static QString fakeSlowClaude(const QTemporaryDir &dir) {
+        const QString script = dir.path() + "/claude";
+        writeFile(script,
+                  "#!/bin/sh\n"
+                  "id=new-$$\n"
+                  "while [ $# -gt 0 ]; do\n"
+                  "  case $1 in -p) text=$2 ;; --resume) id=$2 ;; esac\n"
+                  "  shift\n"
+                  "done\n"
+                  "echo '{\"type\":\"system\",\"subtype\":\"init\",\"session_id\":\"'$id'\"}'\n"
+                  "sleep 0.3\n"
+                  "echo \"$text in $id\" >> \"" + dir.path().toUtf8() + "/sent.txt\"\n"
+                  "echo '{\"type\":\"result\",\"is_error\":false}'\n");
+        QFile(script).setPermissions(QFile::permissions(script) | QFileDevice::ExeOwner);
+        return script;
     }
     static QByteArray readFile(const QString &path) {
         QFile file(path);

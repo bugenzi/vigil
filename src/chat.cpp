@@ -181,8 +181,15 @@ void Chat::startNext() {
     start(next.sessionId, next.cwd, next.text);
 }
 
+void Chat::putBack(const QString &text) {
+    m_queue.prepend({m_startedSession, m_cwd, text});
+    emit queueChanged();
+}
+
 void Chat::start(const QString &sessionId, const QString &cwd, const QString &text) {
     setError({});
+    m_startedSession = sessionId;
+    m_cwd = cwd;
     if (m_claude.isEmpty()) {
         setError(tr("Claude Code was not found. Install it, then restart Vigil."));
         emit sendFailed(text);
@@ -195,7 +202,6 @@ void Chat::start(const QString &sessionId, const QString &cwd, const QString &te
     }
     m_buffer.clear();
     m_stopping = false;
-    m_startedSession = sessionId;
     m_process.setWorkingDirectory(cwd);
     m_process.start(m_claude, arguments(sessionId, text));
     // Claude waits on stdin when it is a pipe, so close it right away.

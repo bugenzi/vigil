@@ -765,15 +765,43 @@ Rectangle {
                     Layout.fillWidth: true
                     visible: chat.running
                     spacing: Style.gap
+                    id: workingRow
+                    // How long this reply has been going, so a long wait
+                    // reads as work and not as a hang.
+                    property int seconds: 0
+                    Timer {
+                        interval: 1000
+                        repeat: true
+                        triggeredOnStart: true
+                        running: chat.running
+                        onTriggered: workingRow.seconds = Math.max(0, Math.round((Date.now() - chat.startedAt) / 1000))
+                    }
                     InkSpinner {
                         Layout.preferredWidth: Style.buttonHeight
                         running: chat.running
                     }
-                    BodyText {
+                    DecodeText {
                         Layout.fillWidth: true
-                        text: chat.status || qsTr("Working…")
+                        value: chat.status || qsTr("Working…")
                         color: Style.dim
+                        font.family: Style.uiFont
+                        font.pixelSize: Style.base
+                        font.letterSpacing: Style.letterSpacing
+                        lineHeight: Style.lineHeight
                         wrapMode: Text.Wrap
+                        maximumLineCount: 2
+                        elide: Text.ElideRight
+                        textFormat: Text.PlainText
+                    }
+                    Text {
+                        visible: chat.running && workingRow.seconds >= 3
+                        text: workingRow.seconds < 60
+                              ? qsTr("%1s").arg(workingRow.seconds)
+                              : qsTr("%1m %2s").arg(Math.floor(workingRow.seconds / 60)).arg(workingRow.seconds % 60)
+                        color: Style.faint
+                        font.family: Style.uiFont
+                        font.pixelSize: Style.small
+                        font.features: { "tnum": 1 }
                     }
                     QuietButton {
                         compact: true

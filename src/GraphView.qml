@@ -45,8 +45,10 @@ Rectangle {
     property bool autoFit: true
     // Bumped on every paint, so overlays placed on nodes follow them.
     property int frame: 0
-    // Width of the widest label drawn last time, so "Fit" can leave room
-    // for labels on both sides of the graph.
+    // Width of the widest label drawn so far in this chat, so "Fit" can
+    // leave room for labels on both sides of the graph. It only grows:
+    // which labels show depends on the zoom, and the zoom on this, so
+    // letting it shrink made the map zoom in and out forever.
     property real labelRoom: 90
     // Bumped whenever the transcript's graph data changes.
     property int revision: 0
@@ -119,6 +121,7 @@ Rectangle {
         selectedId = "";
         hoverId = "";
         autoFit = true;
+        labelRoom = 90;
         zoom = 1;
         camX = 0;
         camY = 0;
@@ -749,7 +752,7 @@ Rectangle {
             }
 
             placeWords();
-            if (widest > 0 && Math.abs(widest - view.labelRoom) > 4)
+            if (widest > view.labelRoom + 4)
                 view.labelRoom = widest;
             ctx.globalAlpha = 1;
             ctx.font = font(labelPx - 1, "normal");

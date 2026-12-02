@@ -4,6 +4,8 @@
 #include <QVariantList>
 
 class QQuickTextDocument;
+class QTextDocument;
+#include <QColor>
 
 // Hands work to the rest of the desktop: the editor, a terminal, the
 // clipboard. Nothing here waits for the program it starts.
@@ -44,6 +46,11 @@ public:
     // to `percent` line height; does nothing when already set, so it is
     // safe to call whenever the text changes.
     Q_INVOKABLE void spaceLines(QQuickTextDocument *document, int percent) const;
+    // Links in rendered markdown take Qt's default dark blue, which is hard
+    // to read on a dark background. Paints every link `color`, underlined
+    // so colour is never the only sign.
+    Q_INVOKABLE void colorLinks(QQuickTextDocument *document, const QColor &color) const;
+    static void colorLinksIn(QTextDocument *doc, const QColor &color);
 
     // Your own Claude Code commands and skills, for the "/" menu: from
     // <folder>/.claude and ~/.claude, each {name: "/x", hint: "..."}.

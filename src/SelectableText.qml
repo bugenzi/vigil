@@ -23,12 +23,16 @@ TextEdit {
 
     function applySpacing() {
         launcher.spaceLines(field.textDocument, Math.round(Style.lineHeight * 100));
+        if (textFormat !== TextEdit.PlainText)
+            launcher.colorLinks(field.textDocument, Style.link);
     }
     onTextChanged: applySpacing()
+    onTextFormatChanged: applySpacing()
     Component.onCompleted: applySpacing()
     Connections {
         target: Style
         function onLineHeightChanged() { field.applySpacing() }
+        function onLinkChanged() { field.applySpacing() }
     }
 
     onLinkActivated: link => Qt.openUrlExternally(link)

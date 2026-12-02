@@ -212,8 +212,39 @@ Rectangle {
         NumberAnimation { id: glideX; target: view; property: "camX"; duration: 260; easing.type: Easing.OutCubic }
         NumberAnimation { id: glideY; target: view; property: "camY"; duration: 260; easing.type: Easing.OutCubic }
     }
-    onCamXChanged: if (glide.running) canvas.requestPaint()
-    onCamYChanged: if (glide.running) canvas.requestPaint()
+    onCamXChanged: if (glide.running || dive.running) canvas.requestPaint()
+    onCamYChanged: if (glide.running || dive.running) canvas.requestPaint()
+    onZoomChanged: if (dive.running) canvas.requestPaint()
+
+    // ---- Level of detail --------------------------------------------------
+    // Three steps, blended as you zoom so nothing pops:
+    //   far   files of one folder merge into a single bubble, "src/ui · 4"
+    //   mid   single files; only changed files and prompts keep their names
+    //   near  every name, and how often each file was edited
+    readonly property real clusterAmount: 1 - smooth(0.42, 0.68, zoom)
+    readonly property real nearAmount: smooth(1.25, 1.65, zoom)
+    function smooth(a, b, x) {
+        const t = Math.max(0, Math.min(1, (x - a) / (b - a)));
+        return t * t * (3 - 2 * t);
+    }
+    // Folder bubbles from the last paint, for the mouse: {group, x, y, r, count}
+    // in screen pixels.
+    property var clusters: []
+    // Clicking a folder bubble flies into that folder.
+    function diveInto(c) {
+        const w = toWorld(c.x, c.y);
+        autoFit = false;
+        diveX.to = w.x;
+        diveY.to = w.y;
+        diveZoom.to = Math.max(1, zoom);
+        dive.restart();
+    }
+    ParallelAnimation {
+        id: dive
+        NumberAnimation { id: diveX; target: view; property: "camX"; duration: 320; easing.type: Easing.OutCubic }
+        NumberAnimation { id: diveY; target: view; property: "camY"; duration: 320; easing.type: Easing.OutCubic }
+        NumberAnimation { id: diveZoom; target: view; property: "zoom"; duration: 320; easing.type: Easing.OutCubic }
+    }
 
     // Brings a node into view (used by the side card's file chips).
     function reveal(id) {
@@ -333,11 +364,70 @@ Rectangle {
             const lineColor = String(Style.graphLink);
             const accent = String(theme.accent);
 
+            // Folders, for the far level: where each folder's files sit, how
+            // many there are and how many changed.
+            const far = view.clusterAmount, near = view.nearAmount;
+            const folders = {};
+            if (far > 0.01) {
+                for (const n of sim.nodes) {
+                    if (n.kind !== "file")
+                        continue;
+                    const g = n.data.group;
+                    const f = folders[g] || (folders[g] = { group: g, x: 0, y: 0, count: 0, edited: 0, lit: 0, ap: 0 });
+                    f.x += n.x; f.y += n.y; ++f.count;
+                    if (n.data.edits > 0)
+                        ++f.edited;
+                    f.lit = Math.max(f.lit, n.lit);
+                    f.ap = Math.max(f.ap, appear(n, now));
+                }
+                for (const g in folders) {
+                    const f = folders[g];
+                    f.x /= f.count; f.y /= f.count;
+                    // In screen pixels, so a folder stays easy to see and hit.
+                    f.r = 8 + 4.5 * Math.sqrt(f.count);
+                }
+            }
+            const fileFade = 1 - far;
+
             // Links first, under the nodes.
             ctx.lineCap = "round";
+            // Far: one line from each prompt to each folder it touched,
+            // thicker for more files.
+            if (far > 0.01) {
+                const seen = {};
+                for (const l of sim.links) {
+                    const turn = l.source.kind === "turn" ? l.source : l.target;
+                    const file = turn === l.source ? l.target : l.source;
+                    if (turn.kind !== "turn" || file.kind !== "file")
+                        continue;
+                    const key = turn.id + "|" + file.data.group;
+                    const e = seen[key] || (seen[key] = { turn: turn, f: folders[file.data.group], n: 0, changed: false });
+                    ++e.n;
+                    if (l.action !== "read")
+                        e.changed = true;
+                }
+                for (const k in seen) {
+                    const e = seen[k];
+                    const x0 = sx(e.turn.x), y0 = sy(e.turn.y), x1 = sx(e.f.x), y1 = sy(e.f.y);
+                    ctx.globalAlpha = 0.5 * far * Math.min(e.turn.lit, e.f.lit);
+                    ctx.strokeStyle = lineColor;
+                    ctx.lineWidth = Math.min(5, 1 + Math.log2(e.n));
+                    if (!e.changed) {
+                        dashed(ctx, x0, y0, x1, y1, 3, 4);
+                    } else {
+                        ctx.beginPath();
+                        ctx.moveTo(x0, y0);
+                        ctx.lineTo(x1, y1);
+                        ctx.stroke();
+                    }
+                }
+            }
             for (const l of sim.links) {
                 const s = l.source, t = l.target;
-                const a = Math.min(s.lit, t.lit) * Math.min(appear(s, now), appear(t, now));
+                const a = Math.min(s.lit, t.lit) * Math.min(appear(s, now), appear(t, now))
+                          * (s.kind === "file" || t.kind === "file" ? fileFade : 1);
+                if (a < 0.02)
+                    continue;
                 const on = focus && (s.id === focus || t.id === focus);
                 let x0 = sx(s.x), y0 = sy(s.y), x1 = sx(t.x), y1 = sy(t.y);
                 const dx = x1 - x0, dy = y1 - y0;
@@ -348,7 +438,7 @@ Rectangle {
                     continue;
                 x0 += dx / len * rs; y0 += dy / len * rs;
                 x1 -= dx / len * rt; y1 -= dy / len * rt;
-                ctx.globalAlpha = on ? 0.95 : 0.55 * a;
+                ctx.globalAlpha = on ? 0.95 * Math.max(a, fileFade) : 0.55 * a;
                 ctx.strokeStyle = on ? accent : lineColor;
                 if (l.action === "read") {
                     ctx.lineWidth = 1;
@@ -362,11 +452,39 @@ Rectangle {
                 }
             }
 
+            // Folder bubbles: a soft disc in the folder's colour, bigger for
+            // more files, with a light ring when something in it changed. The
+            // label beside it gives the name and counts in words.
+            const bubbles = [];
+            if (far > 0.01) {
+                ctx.textAlign = "center";
+                ctx.textBaseline = "middle";
+                for (const g in folders) {
+                    const f = folders[g];
+                    const x = sx(f.x), y = sy(f.y);
+                    const a = far * f.lit * f.ap;
+                    const color = String(view.groupColor(g));
+                    ctx.globalAlpha = a * 0.35;
+                    ctx.fillStyle = color;
+                    ctx.beginPath();
+                    ctx.arc(x, y, f.r, 0, Math.PI * 2);
+                    ctx.fill();
+                    ctx.globalAlpha = a;
+                    ctx.strokeStyle = f.edited > 0 ? String(Style.text) : color;
+                    ctx.lineWidth = f.edited > 0 ? 1.6 : 1;
+                    ctx.beginPath();
+                    ctx.arc(x, y, f.r, 0, Math.PI * 2);
+                    ctx.stroke();
+                    bubbles.push({ group: g, x: x, y: y, r: f.r, count: f.count, edited: f.edited, a: a });
+                }
+            }
             // Nodes.
             const selected = view.selectedId;
             for (const n of sim.nodes) {
                 const ap = appear(n, now);
-                const a = n.lit * ap;
+                const a = n.lit * ap * (n.kind === "file" ? fileFade : 1);
+                if (a < 0.02)
+                    continue;
                 const r = n.r * nodeScale * (0.4 + 0.6 * ap);
                 const x = sx(n.x), y = sy(n.y);
                 if (x < -40 || y < -40 || x > width + 40 || y > height + 40)
@@ -412,6 +530,8 @@ Rectangle {
                 }
             }
 
+            view.clusters = far > 0.5 ? bubbles : [];
+
             // Labels: the focused ones first, then prompts, then the busiest
             // files. Each tries right, left, below and above its node, and is
             // left out rather than drawn over a node, a word or another label.
@@ -442,8 +562,33 @@ Rectangle {
                 ctx.globalAlpha = alpha;
             };
             for (const n of sim.nodes) {
+                if (n.kind === "file" && far > 0.5)
+                    continue;
                 const r = n.r * nodeScale + (n.kind === "file" && n.data.edits > 0 ? 4 : 1);
                 placed.push({ x: sx(n.x) - r, y: sy(n.y) - r, w: 2 * r, h: 2 * r });
+            }
+            for (const b of bubbles)
+                placed.push({ x: b.x - b.r, y: b.y - b.r, w: 2 * b.r, h: 2 * b.r });
+            // "src/ui · 4 files, 2 changed" under each folder bubble.
+            ctx.textAlign = "left";
+            ctx.textBaseline = "middle";
+            for (const b of bubbles) {
+                const text = b.edited > 0
+                    ? qsTr("%1 · %2, %3 changed").arg(view.groupName(b.group)).arg(qsTr("%n files", "", b.count)).arg(b.edited)
+                    : qsTr("%1 · %2").arg(view.groupName(b.group)).arg(qsTr("%n files", "", b.count));
+                ctx.font = font(labelPx, "normal");
+                const w = ctx.measureText(text).width + 2 * padX;
+                for (const s of [{ x: b.x - w / 2, y: b.y + b.r + 2 }, { x: b.x - w / 2, y: b.y - b.r - lh - 2 },
+                                 { x: b.x + b.r + 3, y: b.y - lh / 2 }, { x: b.x - b.r - w - 3, y: b.y - lh / 2 }]) {
+                    const box = { x: s.x, y: s.y, w: w, h: lh };
+                    if (inside(box) && !placed.some(p => Sim.overlaps(p, box))) {
+                        placed.push(box);
+                        pill(box, b.a);
+                        ctx.fillStyle = String(Style.graphLabel);
+                        ctx.fillText(text, box.x + padX, box.y + lh / 2);
+                        break;
+                    }
+                }
             }
 
             // The focused node's links say what each one was, in a word near
@@ -500,7 +645,11 @@ Rectangle {
                 const inFocus = lit && lit[n.id];
                 if (!inFocus)
                     placeWords();
-                const la = (inFocus ? 1 : fade * (lit ? 0.25 : 1)) * appear(n, now);
+                // Mid level: files only read, not changed, stay unnamed until
+                // you zoom in, so the names that matter have room.
+                const quiet = n.kind === "file" && !(n.data.edits > 0) ? near : 1;
+                const la = (inFocus ? 1 : fade * quiet * (lit ? 0.25 : 1)) * appear(n, now)
+                           * (n.kind === "file" ? fileFade : 1);
                 if (la < 0.05)
                     continue;
                 const x = sx(n.x), y = sy(n.y);
@@ -508,7 +657,10 @@ Rectangle {
                     continue;
                 const strong = n.id === selected;
                 ctx.font = font(labelPx, "normal");
-                const text = n.kind === "turn" ? qsTr("Turn %1").arg(n.data.turn) : n.data.label;
+                // Near level: how often a file was edited, beside its name.
+                const text = n.kind === "turn" ? qsTr("Turn %1").arg(n.data.turn)
+                           : near > 0.5 && n.data.edits > 1 ? qsTr("%1 ×%2").arg(n.data.label).arg(n.data.edits)
+                           : n.data.label;
                 const tw = ctx.measureText(text).width;
                 const newTag = n.kind === "file" && n.data.created;
                 ctx.font = font(labelPx - 2, "bold");
@@ -617,7 +769,8 @@ Rectangle {
         hoverEnabled: true
         preventStealing: true
         acceptedButtons: Qt.LeftButton
-        cursorShape: drag.node || view.hoverId ? Qt.PointingHandCursor : pressed ? Qt.ClosedHandCursor : Qt.ArrowCursor
+        property bool overCluster: false
+        cursorShape: drag.node || view.hoverId || overCluster ? Qt.PointingHandCursor : pressed ? Qt.ClosedHandCursor : Qt.ArrowCursor
 
         QtObject {
             id: drag
@@ -631,7 +784,15 @@ Rectangle {
 
         function nodeAt(px, py) {
             const w = view.toWorld(px, py);
-            return Sim.hit(view.sim, w.x, w.y, 6 / view.zoom);
+            const n = Sim.hit(view.sim, w.x, w.y, 6 / view.zoom);
+            // Merged into a folder bubble, files can't be picked one by one.
+            return n && n.kind === "file" && view.clusters.length ? null : n;
+        }
+        function clusterAt(px, py) {
+            for (const c of view.clusters)
+                if (Math.hypot(px - c.x, py - c.y) <= c.r + 4)
+                    return c;
+            return null;
         }
 
         onPressed: m => {
@@ -647,6 +808,7 @@ Rectangle {
             if (!pressed) {
                 const n = nodeAt(m.x, m.y);
                 view.hoverId = n ? n.id : "";
+                overCluster = !n && clusterAt(m.x, m.y) !== null;
                 return;
             }
             if (!drag.moved && Math.abs(m.x - drag.px) + Math.abs(m.y - drag.py) < 5)
@@ -673,8 +835,11 @@ Rectangle {
                 view.sim.alphaTarget = 0;
             }
             if (!drag.moved) {
+                const c = drag.node ? null : clusterAt(m.x, m.y);
                 if (drag.node)
                     view.reveal(drag.node.id);
+                else if (c)
+                    view.diveInto(c);
                 else
                     view.select("");
             }

@@ -465,15 +465,4 @@ ApplicationWindow {
     SettingsPopup {
         id: settingsPopup
     }
-
-    // A fine speckle of paper grain over everything, like a print. It is
-    // a still, tiled picture, so it costs nothing and never moves.
-    Image {
-        anchors.fill: parent
-        z: 1000
-        source: "qrc:/grain.png"
-        fillMode: Image.Tile
-        opacity: Style.settings.grain ? 0.11 : 0
-        smooth: false
-    }
 }

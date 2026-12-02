@@ -1,13 +1,13 @@
 import QtQuick
 
-// Text that prints itself: when `value` changes, each letter starts as a
-// dither block and settles into place, left to right, in a few quick steps.
+// Text that prints itself: when `value` changes, the letters settle in left
+// to right from faint dots, in a few quick steps.
 Text {
     id: decode
     property string value: ""
     property int tick: 0
     readonly property int steps: 8
-    readonly property string blocks: "░▒▓█"
+    readonly property string blocks: "·"
 
     text: value
 

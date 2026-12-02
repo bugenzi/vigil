@@ -17,8 +17,6 @@ QtObject {
         property bool wrapDiff: true
         property bool sidebarOpen: true
         property real chatSplit: 0.55
-        // The faint paper grain over the window.
-        property bool grain: true
         // Bumped when the defaults change, so old saved values move once.
         property int version: 0
 

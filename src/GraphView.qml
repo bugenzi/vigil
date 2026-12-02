@@ -20,6 +20,16 @@ Rectangle {
     signal showChanges(string path)
     signal showInChat(int row)
 
+    // A faint paper grain behind the map only, like a printed sheet; never
+    // over words.
+    Image {
+        anchors.fill: parent
+        source: "qrc:/grain.png"
+        fillMode: Image.Tile
+        opacity: 0.06
+        smooth: false
+    }
+
     property var sim: Sim.create()
     property string hoverId: ""
     property string selectedId: ""

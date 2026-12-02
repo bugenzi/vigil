@@ -68,6 +68,9 @@ public:
     Q_INVOKABLE void clearQueue();
     // Sends the next queued message now, after a stop or an error.
     Q_INVOKABLE void sendQueued();
+    // Puts a message that could not start back at the head of the queue,
+    // for a chat that is not on screen and so has no box to return it to.
+    void putBack(const QString &text);
 
     // Handles one stream-json line; public for tests.
     void consumeEvent(const QByteArray &line);
@@ -105,7 +108,7 @@ private:
     // Set by stop(), so a user-requested stop finishes quietly, not as an error.
     bool m_stopping = false;
     QList<Pending> m_queue;
-    // The chat the running reply belongs to, learned from the init event
-    // when it was a new chat.
-    QString m_startedSession;
+    // The chat the last reply belongs to, learned from the init event when
+    // it was a new chat, and the folder it ran in.
+    QString m_startedSession, m_cwd;
 };

@@ -84,6 +84,13 @@ ApplicationWindow {
         }
     }
 
+    // Each chat runs on its own; the open one is what the chat pane shows.
+    Binding {
+        target: chat
+        property: "current"
+        value: transcript.sessionId
+    }
+
     Connections {
         target: chat
         function onSessionStarted(id) {
@@ -146,6 +153,7 @@ ApplicationWindow {
     }
 
     function newChat() {
+        chat.newChat();
         transcript.load("");
         view = "chat";
         chatPane.focusComposer();

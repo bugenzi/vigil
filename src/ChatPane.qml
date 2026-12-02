@@ -685,7 +685,6 @@ Rectangle {
                             InkSpinner {
                                 visible: slot.run.working
                                 running: visible
-                                font.pixelSize: Style.small
                                 anchors.verticalCenter: parent.verticalCenter
                             }
                             Text {
@@ -869,7 +868,6 @@ Rectangle {
                     id: jumpPill
                     visible: !list.atBottom && list.count > 0
                     Layout.alignment: Qt.AlignHCenter
-                    primary: true
                     compact: true
                     text: "↓ " + qsTr("Jump to latest")
                     onClicked: list.toEnd()

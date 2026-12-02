@@ -59,7 +59,7 @@ from the box at the bottom. Vigil never discards or resets anything.
 ### Skills
 
 The skills Claude can use in this folder, and which ones the chat used.
-Skills you wrote are tinted violet and labelled "yours". Click one to open
+Skills you wrote carry a filled diamond and the word "yours". Click one to open
 its `SKILL.md`.
 
 </td>

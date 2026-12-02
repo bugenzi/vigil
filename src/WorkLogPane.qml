@@ -356,11 +356,9 @@ Rectangle {
                         anchors.leftMargin: Style.gap
                         anchors.rightMargin: Style.gap
                         spacing: Style.gap
-                        BusyIndicator {
+                        InkSpinner {
                             Layout.preferredWidth: Math.round(Style.base * 1.6)
-                            Layout.preferredHeight: Math.round(Style.base * 1.6)
                             running: nowLine.shown
-                            Material.accent: theme.accent
                         }
                         Text {
                             Layout.fillWidth: true

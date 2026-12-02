@@ -499,15 +499,15 @@ Rectangle {
                     onClicked: win.setSidebar(true)
                 }
 
-                Text {
+                DecodeText {
                     id: titleText
                     Layout.fillWidth: true
                     Layout.minimumWidth: Style.base * 6
                     maximumLineCount: 1
                     ToolTip.visible: titleHover.hovered && (truncated || !crumbs.visible) && win.folder !== ""
-                    ToolTip.text: text + "\n" + Style.shortPath(win.folder)
+                    ToolTip.text: value + "\n" + Style.shortPath(win.folder)
                     HoverHandler { id: titleHover }
-                    text: !pane.hasChat ? qsTr("New chat")
+                    value: !pane.hasChat ? qsTr("New chat")
                         : transcript.isAgent ? qsTr("Helper: %1").arg(pane.agentTitle(transcript.file))
                         : (transcript.title || qsTr("Untitled chat"))
                     elide: Text.ElideRight
@@ -682,11 +682,10 @@ Rectangle {
                             anchors.verticalCenter: parent.verticalCenter
                             x: 10
                             spacing: 8
-                            BusyIndicator {
+                            InkSpinner {
                                 visible: slot.run.working
                                 running: visible
-                                width: 16
-                                height: 16
+                                font.pixelSize: Style.small
                                 anchors.verticalCenter: parent.verticalCenter
                             }
                             Text {
@@ -767,10 +766,8 @@ Rectangle {
                     Layout.fillWidth: true
                     visible: chat.running
                     spacing: Style.gap
-                    BusyIndicator {
+                    InkSpinner {
                         Layout.preferredWidth: Style.buttonHeight
-                        Layout.preferredHeight: Style.buttonHeight
-                        padding: 4
                         running: chat.running
                     }
                     BodyText {

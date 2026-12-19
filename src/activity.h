@@ -3,6 +3,7 @@
 #include <QHash>
 #include <QSet>
 #include <QString>
+#include <QStringList>
 
 // What a Claude Code chat is doing right now, read from the end of its log
 // (and, when Claude Code keeps one, the record of the process that has it
@@ -22,6 +23,10 @@ struct Tail {
     QString said;                // the last thing Claude wrote, one line
     QString asked;               // the last thing you typed, one line
     QString doing;               // the step in progress: "Editing app.ts"
+    // The last few steps, oldest first, in the same plain words, for the
+    // board's live strip. Each is "<tool_use id>\t<words>", so a step can
+    // be told apart from an identical one before it.
+    QStringList recent;
 };
 
 // Reads the last `bytes` of a log.
@@ -39,6 +44,7 @@ QString guess(const Tail &tail, qint64 ageSecs);
 struct Live {
     QString status;      // "busy", "waiting", "idle", …
     QString waitingFor;  // what it waits on, when it says
+    qint64 pid = 0;      // the claude process, to find its terminal window
 };
 // Live processes by session id, or `ok` false when the folder doesn't
 // exist (older Claude Code), so callers fall back to guessing.

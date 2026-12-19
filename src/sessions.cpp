@@ -224,6 +224,8 @@ void Sessions::refresh() {
         map["waitingFor"] = state == "waiting" && live ? live->waitingFor : QString();
         map["unread"] = unread;
         map["inTerminal"] = live != nullptr;
+        map["pid"] = live ? live->pid : 0;
+        map["recent"] = info.tail.recent;
         map["needsYou"] = state == "waiting" || unread;
         needsYou += state == "waiting" || unread;
         working += state == "working";

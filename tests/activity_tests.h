@@ -12,6 +12,7 @@
 #include <QSignalSpy>
 
 #include "activity.h"
+#include "launcher.h"
 #include "sessions.h"
 #include "steering.h"
 
@@ -162,6 +163,29 @@ private slots:
         QCOMPARE(s.find("s1").value("state").toString(), QString("done"));
         QVERIFY(!s.find("s1").value("unread").toBool());
         QVERIFY(QFile::exists(dir.path() + "/state/seen.json"));
+    }
+
+    void recentStepsAreInOrder() {
+        QByteArray log;
+        for (int i = 1; i <= 8; ++i)
+            log += tool("t" + QByteArray::number(i), "Read", R"({"file_path":"/w/f)" + QByteArray::number(i) + R"(.txt"})")
+                   + result("t" + QByteArray::number(i));
+        log += tool("t9", "Bash", R"({"command":"make test"})");
+        const auto t = Activity::parse(log);
+        // The last six, oldest first, each with its id.
+        QCOMPARE(t.recent.size(), 6);
+        QCOMPARE(t.recent.first(), QString("t4\tReading f4.txt"));
+        QCOMPARE(t.recent.last(), QString("t9\tRunning make test"));
+    }
+
+    void terminalWindowIsFoundUpTheProcessTree() {
+        // claude (300) runs in a shell (200) in a terminal window (100).
+        const QHash<qint64, qint64> parent{{300, 200}, {200, 100}, {100, 1}};
+        const auto parentOf = [&](qint64 p) { return parent.value(p); };
+        QCOMPARE(Launcher::windowOwner(300, {100, 999}, parentOf), qint64(100));
+        // In tmux the chain never reaches a window.
+        QCOMPARE(Launcher::windowOwner(300, {999}, parentOf), qint64(0));
+        QCOMPARE(Launcher::windowOwner(0, {100}, parentOf), qint64(0));
     }
 
     // ---- Steering terminal chats through the PreToolUse hook.

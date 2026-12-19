@@ -159,6 +159,21 @@ Tail parse(const QByteArray &data) {
         }
     }
 
+    // The last few steps, oldest first.
+    for (auto it = entries.crbegin(); it != entries.crend() && tail.recent.size() < 6; ++it) {
+        const QJsonObject &o = *it;
+        if (o.value("isSidechain").toBool() || o.value("type").toString() != "assistant")
+            continue;
+        const QJsonArray blocks = o.value("message").toObject().value("content").toArray();
+        for (qsizetype i = blocks.size() - 1; i >= 0 && tail.recent.size() < 6; --i) {
+            const QJsonObject block = blocks.at(i).toObject();
+            if (block.value("type").toString() != "tool_use")
+                continue;
+            tail.recent.prepend(block.value("id").toString() + '\t'
+                                + describeStep(block.value("name").toString(), block.value("input").toObject()));
+        }
+    }
+
     // The step in progress: the newest tool call with no answer yet.
     QSet<QString> answered;
     for (auto it = entries.crbegin(); it != entries.crend(); ++it) {
@@ -250,7 +265,7 @@ QHash<QString, Live> liveSessions(const QString &dir, bool *ok) {
         const QList<QByteArray> fields = s.mid(close + 2).split(' ');
         if (fields.size() <= 19 || QString::fromLatin1(fields.at(19)) != rec.value("procStart").toString())
             continue;
-        live.insert(sid, {rec.value("status").toString(), oneLine(rec.value("waitingFor").toString(), 60)});
+        live.insert(sid, {rec.value("status").toString(), oneLine(rec.value("waitingFor").toString(), 60), pid});
     }
     return live;
 }

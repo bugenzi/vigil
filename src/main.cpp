@@ -16,12 +16,26 @@
 #include "launcher.h"
 #include "repo.h"
 #include "sessions.h"
+#include "steering.h"
 #include "theme.h"
 #include "transcript.h"
 #include "translator.h"
 #include "voice.h"
 
 int main(int argc, char *argv[]) {
+    // Run by Claude Code before each tool call once steering is on (see
+    // Steering). Answers before any window or GUI starts, so it is quick.
+    if (argc > 1 && qstrcmp(argv[1], "--steer-hook") == 0) {
+        QFile in;
+        if (!in.open(stdin, QIODevice::ReadOnly))
+            return 0;
+        QString reason;
+        const int code = Steering::runHook(in.readAll(), Steering::defaultNoteDir(), &reason);
+        if (code != 0)
+            fprintf(stderr, "%s\n", reason.toUtf8().constData());
+        return code;
+    }
+
     QGuiApplication app(argc, argv);
     app.setApplicationName("vigil");
     app.setOrganizationName("vigil");
@@ -56,6 +70,7 @@ int main(int argc, char *argv[]) {
     Chats chats;
     Launcher launcher;
     Voice voice;
+    Steering steering;
 
     QQmlApplicationEngine engine;
     QObject::connect(&translator, &Translator::changed, &engine, &QQmlEngine::retranslate);
@@ -68,6 +83,7 @@ int main(int argc, char *argv[]) {
     context->setContextProperty("chat", &chats);
     context->setContextProperty("launcher", &launcher);
     context->setContextProperty("voice", &voice);
+    context->setContextProperty("steering", &steering);
     // A folder passed on the command line opens its newest chat first.
     context->setContextProperty("startFolder", app.arguments().value(1));
     engine.load(QUrl("qrc:/Main.qml"));

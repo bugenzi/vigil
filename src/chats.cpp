@@ -121,6 +121,21 @@ void Chats::stop() {
         chat->stop();
 }
 
+void Chats::stopSession(const QString &sessionId) {
+    if (Chat *chat = m_chats.value(sessionId))
+        chat->stop();
+}
+
+void Chats::steer(const QString &sessionId, const QString &cwd, const QString &text) {
+    Chat *chat = m_chats.value(sessionId);
+    if (!chat) {
+        send(sessionId, cwd, text);
+        return;
+    }
+    chat->steer(sessionId, cwd, text);
+    emit currentStateChanged();
+}
+
 void Chats::removeQueued(int index) {
     if (Chat *chat = open())
         chat->removeQueued(index);

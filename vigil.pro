@@ -11,6 +11,7 @@ HEADERS += \
     src/launcher.h \
     src/repo.h \
     src/sessions.h \
+    src/steering.h \
     src/theme.h \
     src/transcript.h \
     src/translator.h \
@@ -24,6 +25,7 @@ SOURCES += \
     src/launcher.cpp \
     src/repo.cpp \
     src/sessions.cpp \
+    src/steering.cpp \
     src/theme.cpp \
     src/transcript.cpp \
     src/translator.cpp \

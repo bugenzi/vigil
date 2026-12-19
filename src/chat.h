@@ -66,6 +66,9 @@ public:
     Q_INVOKABLE void send(const QString &sessionId, const QString &cwd, const QString &text);
     // Stops the current reply. Queued messages stay queued.
     Q_INVOKABLE void stop();
+    // Change course mid-reply: stops the running reply and sends `text`
+    // first, ahead of anything queued. When nothing runs it just sends.
+    Q_INVOKABLE void steer(const QString &sessionId, const QString &cwd, const QString &text);
     Q_INVOKABLE void removeQueued(int index);
     Q_INVOKABLE void clearQueue();
     // Sends the next queued message now, after a stop or an error.
@@ -108,6 +111,7 @@ private:
     QProcess m_process;
     QByteArray m_buffer;
     // Set by stop(), so a user-requested stop finishes quietly, not as an error.
+    bool m_steering = false;
     bool m_stopping = false;
     QList<Pending> m_queue;
     // The chat the last reply belongs to, learned from the init event when

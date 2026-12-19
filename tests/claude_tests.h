@@ -607,6 +607,39 @@ private slots:
         QVERIFY(readFile(dir.path() + "/sent.txt").startsWith("first in " + id + "\nsecond in " + id + "\n"));
     }
 
+    void steeringStopsTheReplyAndSendsTheNewWordsFirst() {
+        QTemporaryDir dir;
+        const QString script = fakeSlowClaude(dir);
+        Chats chats(nullptr, script);
+        QSignalSpy ids(&chats, &Chats::runningIdsChanged);
+        chats.setCurrent("chat-a");
+        chats.send("chat-a", dir.path(), "write the long version");
+        chats.send("chat-a", dir.path(), "queued earlier");
+        QVERIFY(chats.runningIds().contains("chat-a"));
+        QVERIFY(ids.count() > 0);
+
+        // From the board: change course while it works.
+        chats.steer("chat-a", dir.path(), "make it short instead");
+        QTRY_VERIFY(!chats.running() && chats.queued().isEmpty());
+        QVERIFY(chats.runningIds().isEmpty());
+        // The stopped reply never finished; the new words went first, then
+        // what was already waiting.
+        QCOMPARE(readFile(dir.path() + "/sent.txt"),
+                 QByteArray("make it short instead in chat-a\nqueued earlier in chat-a\n"));
+    }
+
+    void stopSessionStopsAChatThatIsNotOpen() {
+        QTemporaryDir dir;
+        Chats chats(nullptr, fakeSlowClaude(dir));
+        chats.setCurrent("chat-a");
+        chats.send("chat-a", dir.path(), "work");
+        chats.setCurrent("chat-b");
+        chats.stopSession("chat-a");
+        QTRY_VERIFY(chats.runningIds().isEmpty());
+        QTest::qWait(400);
+        QCOMPARE(readFile(dir.path() + "/sent.txt"), QByteArray());
+    }
+
 // moc stumbles over the quote-heavy raw strings below and then misses the
 // whole class, and it has no use for plain helpers, so it skips them.
 #ifndef Q_MOC_RUN

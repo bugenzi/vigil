@@ -60,6 +60,9 @@ public:
     Q_INVOKABLE void newChat();
     // These act on the open chat.
     Q_INVOKABLE void stop();
+    // These act on any chat run here, open or not (from the board).
+    Q_INVOKABLE void stopSession(const QString &sessionId);
+    Q_INVOKABLE void steer(const QString &sessionId, const QString &cwd, const QString &text);
     Q_INVOKABLE void removeQueued(int index);
     Q_INVOKABLE void clearQueue();
     Q_INVOKABLE void sendQueued();

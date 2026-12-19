@@ -223,6 +223,7 @@ void Sessions::refresh() {
         map["doing"] = state == "working" || state == "waiting" ? info.tail.doing : QString();
         map["waitingFor"] = state == "waiting" && live ? live->waitingFor : QString();
         map["unread"] = unread;
+        map["inTerminal"] = live != nullptr;
         map["needsYou"] = state == "waiting" || unread;
         needsYou += state == "waiting" || unread;
         working += state == "working";

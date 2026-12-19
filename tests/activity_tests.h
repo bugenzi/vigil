@@ -6,8 +6,14 @@
 #include <QTemporaryDir>
 #include <QtTest>
 
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QSignalSpy>
+
 #include "activity.h"
 #include "sessions.h"
+#include "steering.h"
 
 // What each chat is doing (working, waiting for you, done), what Claude
 // said last, and which chats you haven't read yet.
@@ -158,8 +164,110 @@ private slots:
         QVERIFY(QFile::exists(dir.path() + "/state/seen.json"));
     }
 
+    // ---- Steering terminal chats through the PreToolUse hook.
+
+    void steeringHookIsAddedAndRemovedCleanly() {
+        QTemporaryDir dir;
+        const QString settings = dir.path() + "/settings.json";
+        const QByteArray before =
+            R"({"model":"opus","hooks":{"PreToolUse":[{"matcher":"Bash","hooks":[{"type":"command","command":"guard.sh"}]}],)"
+            R"("Stop":[{"hooks":[{"type":"command","command":"ding"}]}]}})";
+        write(settings, before);
+        Steering s(nullptr, settings, dir.path() + "/notes", "\"/usr/bin/vigil\" --steer-hook");
+        QVERIFY(!s.installed());
+
+        QVERIFY(s.install());
+        QVERIFY(s.installed());
+        QVERIFY(s.install());  // twice adds it once
+        QJsonObject root = read(settings);
+        QCOMPARE(root.value("model").toString(), QString("opus"));
+        const QJsonArray pre = root.value("hooks").toObject().value("PreToolUse").toArray();
+        QCOMPARE(pre.size(), 2);
+        const QJsonObject ours = pre.at(1).toObject();
+        QCOMPARE(ours.value("matcher").toString(), QString("*"));
+        QCOMPARE(ours.value("hooks").toArray().at(0).toObject().value("command").toString(),
+                 QString("\"/usr/bin/vigil\" --steer-hook"));
+        QCOMPARE(ours.value("hooks").toArray().at(0).toObject().value("type").toString(), QString("command"));
+        // The untouched original is kept beside it.
+        QFile backup(settings + ".vigil-backup");
+        QVERIFY(backup.open(QIODevice::ReadOnly));
+        QCOMPARE(backup.readAll(), before);
+
+        QVERIFY(s.uninstall());
+        QVERIFY(!s.installed());
+        root = read(settings);
+        QCOMPARE(root.value("model").toString(), QString("opus"));
+        QCOMPARE(root.value("hooks").toObject().value("PreToolUse").toArray().size(), 1);
+        QVERIFY(root.value("hooks").toObject().contains("Stop"));
+    }
+
+    void steeringNeverRewritesABrokenSettingsFile() {
+        QTemporaryDir dir;
+        const QString settings = dir.path() + "/settings.json";
+        write(settings, "{ this is not json");
+        Steering s(nullptr, settings, dir.path() + "/notes", "vigil --steer-hook");
+        QVERIFY(!s.install());
+        QVERIFY(!s.error().isEmpty());
+        QFile f(settings);
+        QVERIFY(f.open(QIODevice::ReadOnly));
+        QCOMPARE(f.readAll(), QByteArray("{ this is not json"));
+
+        // No file at all is fine: it is created with just the hook.
+        Steering fresh(nullptr, dir.path() + "/new/settings.json", dir.path() + "/notes", "vigil --steer-hook");
+        QVERIFY(fresh.install());
+        QVERIFY(fresh.installed());
+        QVERIFY(fresh.uninstall());
+        QVERIFY(read(dir.path() + "/new/settings.json").isEmpty());
+    }
+
+    void steeringHookBlocksOnlyWhenThereIsANote() {
+        QTemporaryDir dir;
+        const QString notes = dir.path() + "/notes";
+        Steering s(nullptr, dir.path() + "/settings.json", notes, "vigil --steer-hook");
+        const QByteArray input = R"({"session_id":"abcd1234-0000","hook_event_name":"PreToolUse","tool_name":"Bash"})";
+        QString reason;
+        QCOMPARE(Steering::runHook(input, notes, &reason), 0);
+        QVERIFY(reason.isEmpty());
+
+        QVERIFY(s.steer("abcd1234-0000", "Use the smaller fix"));
+        QCOMPARE(s.pending("abcd1234-0000").value("action").toString(), QString("steer"));
+        QCOMPARE(Steering::runHook(input, notes, &reason), 2);
+        QVERIFY(reason.contains("Use the smaller fix"));
+        // Used once: the next tool call goes ahead.
+        QVERIFY(s.pending("abcd1234-0000").isEmpty());
+        reason.clear();
+        QCOMPARE(Steering::runHook(input, notes, &reason), 0);
+
+        QVERIFY(s.stop("abcd1234-0000"));
+        QCOMPARE(Steering::runHook(input, notes, &reason), 2);
+        QVERIFY(reason.contains("Stop"));
+
+        // A cancelled note, an empty steer, or an odd session id do nothing.
+        QVERIFY(s.stop("abcd1234-0000"));
+        s.cancel("abcd1234-0000");
+        QCOMPARE(Steering::runHook(input, notes, &reason), 0);
+        QVERIFY(!s.steer("abcd1234-0000", "   "));
+        QVERIFY(!s.stop("../../etc/passwd"));
+        QCOMPARE(Steering::runHook(R"({"session_id":"../x"})", notes, &reason), 0);
+    }
+
+    void staleSteeringNoteIsIgnored() {
+        QTemporaryDir dir;
+        const QString notes = dir.path() + "/notes";
+        QDir().mkpath(notes);
+        const qint64 old = QDateTime::currentMSecsSinceEpoch() - 60LL * 60 * 1000;
+        write(notes + "/abcd1234-0000.json", R"({"action":"stop","at":)" + QByteArray::number(old) + "}");
+        QString reason;
+        QCOMPARE(Steering::runHook(R"({"session_id":"abcd1234-0000"})", notes, &reason), 0);
+        QVERIFY(!QFile::exists(notes + "/abcd1234-0000.json"));
+    }
+
 #ifndef Q_MOC_RUN
 private:
+    static QJsonObject read(const QString &path) {
+        QFile f(path);
+        return f.open(QIODevice::ReadOnly) ? QJsonDocument::fromJson(f.readAll()).object() : QJsonObject();
+    }
     static void write(const QString &path, const QByteArray &data) {
         QFile f(path);
         QVERIFY(f.open(QIODevice::WriteOnly | QIODevice::Truncate));

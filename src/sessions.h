@@ -33,6 +33,7 @@ class Sessions : public QObject {
     //   waitingFor  what a waiting terminal chat waits on, when it says
     //   unread      Claude finished after you last looked at the chat
     //   needsYou    waiting, or unread: it's your turn
+    //   inTerminal  a claude process (a terminal) still has the chat open
     Q_PROPERTY(QVariantList sessions READ sessions NOTIFY changed)
     Q_PROPERTY(QString error READ error NOTIFY changed)
     // How many chats are waiting for you, and how many are working.

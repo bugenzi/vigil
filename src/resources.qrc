@@ -36,6 +36,9 @@
         <file alias="DecodeText.qml">DecodeText.qml</file>
         <file alias="SectionLabel.qml">SectionLabel.qml</file>
         <file alias="InkMark.qml">InkMark.qml</file>
+        <file alias="StateTag.qml">StateTag.qml</file>
+        <file alias="BoardPane.qml">BoardPane.qml</file>
+        <file alias="BoardCard.qml">BoardCard.qml</file>
         <file alias="grain.png">grain.png</file>
         <file alias="i18n/en.json">i18n/en.json</file>
     </qresource>

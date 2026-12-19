@@ -64,7 +64,12 @@ int main(int argc, char *argv[]) {
     app.installTranslator(&translator);
 
     Theme theme;
-    Sessions sessions;
+    // For README pictures: VIGIL_DEMO_DIR points at a made-up ~/.claude
+    // (projects/, sessions/) so screenshots never show real chats.
+    const QString demo = qEnvironmentVariable("VIGIL_DEMO_DIR");
+    Sessions sessions(demo.isEmpty() ? QString() : demo + "/projects", nullptr,
+                      demo.isEmpty() ? QString() : demo + "/sessions",
+                      demo.isEmpty() ? QString() : demo + "/seen.json");
     Transcript transcript;
     Repo repo;
     Chats chats;

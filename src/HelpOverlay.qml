@@ -25,6 +25,17 @@ Popup {
     }
 
     readonly property var groups: [
+        { title: qsTr("Board"), keys: [
+            ["J  K  ←  →", qsTr("Next or previous card")],
+            ["↑  ↓", qsTr("Card above or below")],
+            ["Enter", qsTr("Open the whole chat")],
+            ["T", qsTr("Tell it: answer, or change its course")],
+            ["S", qsTr("Stop it")],
+            ["F", qsTr("Bring its terminal forward")],
+            ["Esc", qsTr("Leave the box, or go back to the board")],
+            ["Ctrl+H", qsTr("Board, or back to the open chat")],
+            ["Ctrl+N", qsTr("New chat")]
+        ] },
         { title: qsTr("Anywhere"), keys: [
             ["?", qsTr("Show or hide this help")],
             ["Ctrl+1", qsTr("Go to the chat")],

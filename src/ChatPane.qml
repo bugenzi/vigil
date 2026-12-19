@@ -1312,27 +1312,6 @@ Rectangle {
                         }
                     }
 
-                    // Text size, always in sight.
-                    Row {
-                        spacing: 2
-                        QuietButton {
-                            compact: true
-                            text: "A−"
-                            enabled: Style.base > 13
-                            ToolTip.visible: hovered
-                            ToolTip.text: qsTr("Smaller text (Ctrl+−) · now %1 px").arg(Style.base)
-                            onClicked: Style.shrink()
-                        }
-                        QuietButton {
-                            compact: true
-                            text: "A+"
-                            enabled: Style.base < 24
-                            ToolTip.visible: hovered
-                            ToolTip.text: qsTr("Bigger text (Ctrl+=) · now %1 px").arg(Style.base)
-                            onClicked: Style.grow()
-                        }
-                    }
-
                     Text {
                         visible: !chat.claudePath
                         wrapMode: Text.Wrap

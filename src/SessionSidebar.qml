@@ -11,6 +11,7 @@ Rectangle {
     Layout.maximumWidth: Style.sidebarWidth
 
     signal openRequested(string file, string cwd)
+    signal boardRequested()
     signal helpRequested()
     signal settingsRequested()
 
@@ -50,6 +51,7 @@ Rectangle {
                 if (agentsShown(s, agents))
                     open.push(s.id);
                 out.push({ id: s.id, file: s.file, cwd: s.cwd, project: g, title: s.title,
+                           view: Style.chatState(s), doing: s.doing || "",
                            updatedMs: s.updatedMs, live: s.live, depth: 0, chatId: s.id,
                            agentCount: agents.length, agentsLive: agents.filter(a => a.live).length,
                            finished: true, agentModel: "" });
@@ -57,6 +59,7 @@ Rectangle {
                     continue;
                 for (const a of agents)
                     out.push({ id: "agent:" + a.id, file: a.file, cwd: s.cwd, project: g, title: a.title,
+                               view: a.live ? "working" : a.finished ? "done" : "idle", doing: "",
                                updatedMs: a.updatedMs, live: a.live, depth: 1, chatId: s.id,
                                agentCount: 0, agentsLive: 0, finished: a.finished, agentModel: a.model });
             }
@@ -124,6 +127,10 @@ Rectangle {
     Connections {
         target: sessions
         function onChanged() { sidebar.sync() }
+    }
+    Connections {
+        target: chat
+        function onRunningIdsChanged() { sidebar.sync() }
     }
     Connections {
         target: transcript
@@ -199,6 +206,60 @@ Rectangle {
             Keys.onReturnPressed: {
                 sidebar.openAt(0);
                 list.forceActiveFocus();
+            }
+        }
+
+        // The board: every chat at a glance. Says how many need you, in words.
+        Rectangle {
+            id: boardRow
+            Layout.fillWidth: true
+            Layout.topMargin: 2
+            implicitHeight: Style.rowHeight
+            readonly property bool current: win.page === "board"
+            color: current ? Style.selected : boardMouse.containsMouse ? Style.hover : "transparent"
+            Rectangle {
+                width: 3
+                height: parent.height
+                color: theme.accent
+                visible: boardRow.current
+            }
+            RowLayout {
+                anchors.fill: parent
+                anchors.leftMargin: Style.pad
+                anchors.rightMargin: Style.pad
+                spacing: Style.gap
+                Text {
+                    text: qsTr("Board")
+                    color: Style.text
+                    font.family: Style.uiFont
+                    font.pixelSize: Style.base
+                    font.weight: boardRow.current ? Font.DemiBold : Font.Medium
+                    font.letterSpacing: Style.letterSpacing
+                }
+                Item { Layout.fillWidth: true }
+                InkMark {
+                    visible: sessions.needsYouCount > 0
+                    filled: true
+                    tone: theme.attention
+                }
+                Text {
+                    text: sessions.needsYouCount > 0 ? qsTr("%n need you", "", sessions.needsYouCount)
+                          : sessions.workingCount + (chat.runningIds || []).length > 0 ? qsTr("working") : ""
+                    color: sessions.needsYouCount > 0 ? theme.attention : Style.dim
+                    font.family: Style.uiFont
+                    font.pixelSize: Style.small
+                    font.weight: sessions.needsYouCount > 0 ? Font.DemiBold : Font.Normal
+                }
+            }
+            MouseArea {
+                id: boardMouse
+                anchors.fill: parent
+                hoverEnabled: true
+                cursorShape: Qt.PointingHandCursor
+                ToolTip.visible: containsMouse
+                ToolTip.delay: 500
+                ToolTip.text: qsTr("Every chat at a glance (Ctrl+H)")
+                onClicked: sidebar.boardRequested()
             }
         }
 
@@ -301,7 +362,10 @@ Rectangle {
                 required property int agentsLive
                 required property bool finished
                 required property string agentModel
-                readonly property bool selected: file === transcript.file
+                required property string view
+                required property string doing
+                readonly property bool selected: win.page === "chat" && file === transcript.file
+                readonly property bool needsYou: Style.needsYou(view)
                 readonly property bool isAgent: depth > 0
                 readonly property bool agentsOpen: agentCount > 0 && sidebar.openChats.indexOf(chatId) >= 0
 
@@ -350,58 +414,48 @@ Rectangle {
                         color: row.isAgent && !row.selected ? Style.dim : Style.text
                         font.family: Style.uiFont
                         font.pixelSize: row.isAgent ? Style.small : Style.base
-                        font.weight: row.selected ? Font.DemiBold : Font.Normal
+                        font.weight: row.selected || row.needsYou ? Font.DemiBold : Font.Normal
                         font.letterSpacing: Style.letterSpacing
                         lineHeight: 1.2
                         wrapMode: Text.Wrap
                         maximumLineCount: row.isAgent ? 1 : 2
                         elide: Text.ElideRight
                     }
-                    // A chat: when it was last active. A helper: whether it
-                    // is working, done or stopped, in words and a mark.
+                    // What the chat needs, as a mark and a word, then when.
+                    // A helper: working, done or stopped, and its model.
                     Row {
                         spacing: 6
-                        Rectangle {
-                            visible: row.live
-                            width: 8
-                            height: 8
-                            radius: 4
-                            color: Style.addedBar
+                        StateTag {
+                            chatState: row.view
                             anchors.verticalCenter: parent.verticalCenter
                         }
                         Text {
                             text: row.isAgent
-                                  ? (row.live ? qsTr("working") : row.finished ? qsTr("✓ done") : qsTr("stopped"))
-                                    + (row.agentModel ? " · " + row.agentModel : "")
-                                  : row.live ? qsTr("active · %1").arg(Style.timeAgo(row.updatedMs))
-                                  : Style.timeAgo(row.updatedMs)
+                                  ? (row.view === "idle" ? qsTr("stopped") : "") + (row.agentModel ? (row.view === "idle" ? " · " : "") + row.agentModel : "")
+                                  : (Style.chatStateWord(row.view) ? "· " : "") + Style.timeAgo(row.updatedMs)
                             color: Style.dim
                             font.family: Style.uiFont
                             font.pixelSize: Style.small
                             font.letterSpacing: Style.letterSpacing
+                            anchors.verticalCenter: parent.verticalCenter
                         }
                     }
-                }
-
-                // "▾ 3 agents": shows or hides a chat's helper agents.
-                Text {
-                    visible: row.agentCount > 0
-                    anchors.right: parent.right
-                    anchors.bottom: parent.bottom
-                    anchors.rightMargin: 10
-                    anchors.bottomMargin: 6
-                    z: 2
-                    text: (row.agentsOpen ? "▾ " : "▸ ")
-                          + (row.agentsLive > 0 ? qsTr("%1 working").arg(row.agentsLive)
-                                                : qsTr("%n agents", "", row.agentCount))
-                    color: row.agentsLive > 0 ? Style.addedBar : Style.dim
-                    font.family: Style.uiFont
-                    font.pixelSize: Style.small
-                    MouseArea {
-                        anchors.fill: parent
-                        anchors.margins: -6
-                        cursorShape: Qt.PointingHandCursor
-                        onClicked: sidebar.toggleAgents(row.chatId, !row.agentsOpen)
+                    // "▾ 3 agents": shows or hides a chat's helper agents.
+                    Text {
+                        visible: row.agentCount > 0
+                        z: 2
+                        text: (row.agentsOpen ? "▾ " : "▸ ")
+                              + (row.agentsLive > 0 ? qsTr("%n helpers working", "", row.agentsLive)
+                                                    : qsTr("%n helpers", "", row.agentCount))
+                        color: Style.dim
+                        font.family: Style.uiFont
+                        font.pixelSize: Style.small
+                        MouseArea {
+                            anchors.fill: parent
+                            anchors.margins: -6
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: sidebar.toggleAgents(row.chatId, !row.agentsOpen)
+                        }
                     }
                 }
 

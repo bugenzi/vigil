@@ -17,6 +17,8 @@ QtObject {
         property bool wrapDiff: true
         property bool sidebarOpen: true
         property real chatSplit: 0.55
+        // Less movement: no pulse on working chats, no sliding steps.
+        property bool reduceMotion: false
         // Bumped when the defaults change, so old saved values move once.
         property int version: 0
 
@@ -304,6 +306,33 @@ QtObject {
         default: return Qt.tint(dim, tint(theme.accent, 0.6));
         }
     }
+
+    // What a chat needs, from its map in sessions.sessions:
+    //   "waiting"   Claude asks to run something and waits for your OK
+    //   "yourturn"  Claude finished and you haven't looked yet
+    //   "working", "done", or "idle" (stopped or long quiet)
+    // A chat running here is working whatever its log says.
+    function chatState(s) {
+        if (!s)
+            return "idle";
+        if ((chat.runningIds || []).indexOf(s.id) >= 0)
+            return "working";
+        if (s.state === "waiting")
+            return "waiting";
+        if (s.unread)
+            return "yourturn";
+        return s.state || "idle";
+    }
+    function chatStateWord(state) {
+        switch (state) {
+        case "waiting": return qsTr("Needs your OK");
+        case "yourturn": return qsTr("Your turn");
+        case "working": return qsTr("Working");
+        case "done": return qsTr("Done");
+        default: return "";
+        }
+    }
+    function needsYou(state) { return state === "waiting" || state === "yourturn" }
 
     function fileName(path) {
         const i = path.lastIndexOf("/");

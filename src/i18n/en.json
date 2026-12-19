@@ -1,6 +1,9 @@
 {
   "%n files": {"one": "%n file", "other": "%n files"},
   "%n agents": {"one": "%n agent", "other": "%n agents"},
+  "%n helpers": {"one": "%n helper", "other": "%n helpers"},
+  "%n helpers working": {"one": "%n helper working", "other": "%n helpers working"},
+  "%n need you": {"one": "%n needs you", "other": "%n need you"},
   "%n steps": {"one": "%n step", "other": "%n steps"},
   "%n messages from you": {"one": "%n message from you", "other": "%n messages from you"},
   "%n commands": {"one": "%n command", "other": "%n commands"},

@@ -29,6 +29,15 @@ QString Chats::error() const { return open() ? open()->error() : QString(); }
 qint64 Chats::startedAt() const { return open() ? open()->startedAt() : 0; }
 QStringList Chats::queued() const { return open() ? open()->queued() : QStringList(); }
 
+QStringList Chats::runningIds() const {
+    QStringList ids;
+    for (auto it = m_chats.cbegin(); it != m_chats.cend(); ++it)
+        if (it.value()->running() && !it.key().startsWith(QStringLiteral("new:")))
+            ids << it.key();
+    ids.sort();
+    return ids;
+}
+
 void Chats::setPermissionMode(const QString &mode) { m_settings.setPermissionMode(mode); }
 void Chats::setModel(const QString &model) { m_settings.setModel(model); }
 void Chats::setEffort(const QString &effort) { m_settings.setEffort(effort); }
@@ -54,6 +63,7 @@ Chat *Chats::create(const QString &key) {
     connect(chat, &Chat::errorChanged, this, changed);
     connect(chat, &Chat::queueChanged, this, changed);
     connect(chat, &Chat::runningChanged, this, changed);
+    connect(chat, &Chat::runningChanged, this, &Chats::runningIdsChanged);
     connect(chat, &Chat::finished, this, [this, isOpen](bool ok) {
         if (isOpen())
             emit finished(ok);
@@ -70,6 +80,7 @@ Chat *Chats::create(const QString &key) {
             return;
         m_chats.remove(key);
         m_chats.insert(id, chat);
+        emit runningIdsChanged();
         // Only the chat on screen moves the window; one left behind just
         // shows up in the list. Until the window opens it, this stays the
         // new chat on screen, so a message typed meanwhile still joins it.

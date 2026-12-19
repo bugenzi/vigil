@@ -8,6 +8,8 @@
 #include <QQmlApplicationEngine>
 #include <QQmlContext>
 #include <QQuickStyle>
+#include <QQuickWindow>
+#include <QTimer>
 #include <QUrl>
 
 #include "chats.h"
@@ -71,6 +73,19 @@ int main(int argc, char *argv[]) {
     engine.load(QUrl("qrc:/Main.qml"));
     if (engine.rootObjects().isEmpty())
         return 1;
+
+    // For README pictures and design checks: VIGIL_SCREENSHOT=out.png saves
+    // the window after VIGIL_SCREENSHOT_DELAY ms (default 2500) and quits.
+    const QString shot = qEnvironmentVariable("VIGIL_SCREENSHOT");
+    if (!shot.isEmpty()) {
+        auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().first());
+        const int delay = qEnvironmentVariableIntValue("VIGIL_SCREENSHOT_DELAY");
+        QTimer::singleShot(delay > 0 ? delay : 2500, &app, [window, shot] {
+            if (window)
+                window->grabWindow().save(shot);
+            QCoreApplication::quit();
+        });
+    }
 
     return app.exec();
 }

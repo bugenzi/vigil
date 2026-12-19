@@ -8,16 +8,25 @@
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QRegularExpression>
+#include <QSaveFile>
+#include <QSet>
+#include <QStandardPaths>
 #include <algorithm>
+
+#include "activity.h"
 
 namespace {
 
 constexpr int kMaxSessions = 300;
 constexpr qint64 kHeadBytes = 64 * 1024;
 
+constexpr qint64 kActivityAge = 7LL * 24 * 3600 * 1000;
+
 struct Info {
     qint64 mtime = 0, size = 0;
     QVariantMap map; // everything except "live", which depends on the clock
+    bool hasTail = false;
+    Activity::Tail tail;
 };
 
 // Chats that other tools cache across refreshes; keyed by absolute path so an
@@ -126,9 +135,14 @@ Info scan(const QFileInfo &fi) {
 
 } // namespace
 
-Sessions::Sessions(const QString &projectsDir, QObject *parent)
+Sessions::Sessions(const QString &projectsDir, QObject *parent, const QString &liveDir, const QString &seenFile)
     : QObject(parent),
-      m_dir(projectsDir.isEmpty() ? QDir::homePath() + "/.claude/projects" : projectsDir) {
+      m_dir(projectsDir.isEmpty() ? QDir::homePath() + "/.claude/projects" : projectsDir),
+      m_liveDir(liveDir.isEmpty() ? QDir::homePath() + "/.claude/sessions" : liveDir),
+      m_seenFile(seenFile.isEmpty()
+                     ? QStandardPaths::writableLocation(QStandardPaths::GenericStateLocation) + "/vigil/seen.json"
+                     : seenFile) {
+    loadSeen();
     // File edits inside an already-watched folder do not fire directoryChanged,
     // so the poll is what notices a chat growing; the watcher only speeds up
     // new chats and folders.
@@ -174,18 +188,44 @@ void Sessions::refresh() {
         files = files.mid(0, kMaxSessions);
 
     const qint64 now = QDateTime::currentMSecsSinceEpoch();
+    bool known = false;
+    const QHash<QString, Activity::Live> running = Activity::liveSessions(m_liveDir, &known);
     QVariantList list;
     QHash<QString, Info> kept;
+    int needsYou = 0, working = 0;
     for (const QFileInfo &fi : std::as_const(files)) {
         const QString path = fi.absoluteFilePath();
         const qint64 mtime = fi.lastModified().toMSecsSinceEpoch();
         Info info = cache().value(path);
         if (info.map.isEmpty() || info.mtime != mtime || info.size != fi.size())
             info = scan(fi);
+        // The end of the log says what the chat is doing; only recent chats
+        // are read, and only again when they change.
+        if (!info.hasTail && now - mtime < kActivityAge) {
+            info.tail = Activity::readTail(path);
+            info.hasTail = true;
+        }
         kept.insert(path, info);
         QVariantMap map = info.map;
+        const QString id = map.value("id").toString();
         map["live"] = now - mtime < 2 * 60 * 1000;
         map["agents"] = agentsOf(fi, now);
+
+        const auto found = running.constFind(id);
+        const Activity::Live *live = found != running.cend() ? &found.value() : nullptr;
+        const QString state = info.hasTail
+                                  ? Activity::settle(Activity::guess(info.tail, (now - mtime) / 1000), live, known)
+                                  : QStringLiteral("idle");
+        const bool unread = state == "done" && mtime > std::max(m_seen.value(id), m_seenSince);
+        map["state"] = state;
+        map["said"] = info.tail.said;
+        map["asked"] = info.tail.asked;
+        map["doing"] = state == "working" || state == "waiting" ? info.tail.doing : QString();
+        map["waitingFor"] = state == "waiting" && live ? live->waitingFor : QString();
+        map["unread"] = unread;
+        map["needsYou"] = state == "waiting" || unread;
+        needsYou += state == "waiting" || unread;
+        working += state == "working";
         list << map;
     }
     // Dropping entries for deleted files keeps the cache bounded.
@@ -197,8 +237,69 @@ void Sessions::refresh() {
     if (list != m_sessions || error != m_error) {
         m_sessions = list;
         m_error = error;
+        m_needsYou = needsYou;
+        m_working = working;
         emit changed();
     }
+}
+
+void Sessions::loadSeen() {
+    QFile f(m_seenFile);
+    if (!f.open(QIODevice::ReadOnly)) {
+        // First run: everything that already finished counts as read, so
+        // the "Needs you" list starts calm instead of full.
+        m_seenSince = QDateTime::currentMSecsSinceEpoch();
+        saveSeen();
+        return;
+    }
+    const QJsonObject obj = QJsonDocument::fromJson(f.readAll()).object();
+    m_seenSince = obj.value("since").toInteger();
+    const QJsonObject chats = obj.value("chats").toObject();
+    for (auto it = chats.begin(); it != chats.end(); ++it)
+        m_seen.insert(it.key(), it.value().toInteger());
+}
+
+void Sessions::saveSeen() const {
+    QDir().mkpath(QFileInfo(m_seenFile).path());
+    // Only chats still listed are kept, so the file stays small.
+    QSet<QString> listed;
+    for (const QVariant &v : m_sessions)
+        listed.insert(v.toMap().value("id").toString());
+    QJsonObject chats;
+    for (auto it = m_seen.cbegin(); it != m_seen.cend(); ++it)
+        if (listed.isEmpty() || listed.contains(it.key()))
+            chats.insert(it.key(), it.value());
+    QSaveFile f(m_seenFile);
+    if (!f.open(QIODevice::WriteOnly))
+        return;
+    f.write(QJsonDocument(QJsonObject{{"since", m_seenSince}, {"chats", chats}}).toJson(QJsonDocument::Compact));
+    f.commit();
+}
+
+void Sessions::markSeen(const QString &id) {
+    const QVariantMap found = find(id);
+    if (found.isEmpty())
+        return;
+    // Marked as of the log's last write, so a reply that lands later is
+    // still new.
+    const qint64 at = found.value("updatedMs").toLongLong();
+    if (m_seen.value(id) >= at)
+        return;
+    m_seen.insert(id, at);
+    saveSeen();
+    // Update the list now rather than at the next poll.
+    int needsYou = 0;
+    for (QVariant &v : m_sessions) {
+        QVariantMap map = v.toMap();
+        if (map.value("id").toString() == id && map.value("unread").toBool()) {
+            map["unread"] = false;
+            map["needsYou"] = map.value("state").toString() == "waiting";
+            v = map;
+        }
+        needsYou += map.value("needsYou").toBool();
+    }
+    m_needsYou = needsYou;
+    emit changed();
 }
 
 QVariantList Sessions::agentsOf(const QFileInfo &session, qint64 now) {

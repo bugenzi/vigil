@@ -25,6 +25,9 @@ class Chats : public QObject {
     Q_PROPERTY(QString effort READ effort WRITE setEffort NOTIFY settingsChanged)
     Q_PROPERTY(bool plainWords READ plainWords WRITE setPlainWords NOTIFY settingsChanged)
     Q_PROPERTY(QString claudePath READ claudePath CONSTANT)
+    // Session ids of every chat replying right now, open or not, so the
+    // chat list and the Now page can say "Working" for chats run here.
+    Q_PROPERTY(QStringList runningIds READ runningIds NOTIFY runningIdsChanged)
 
 public:
     // `claude` overrides the executable (tests pass a fake script).
@@ -46,6 +49,7 @@ public:
     bool plainWords() const { return m_settings.plainWords(); }
     void setPlainWords(bool on);
     QString claudePath() const { return m_claude; }
+    QStringList runningIds() const;
 
     // Sends into the chat `sessionId`, or starts a new one when it is "".
     // Further messages typed into that new chat before its id is known
@@ -63,6 +67,7 @@ public:
 signals:
     void currentChanged();
     void currentStateChanged();
+    void runningIdsChanged();
     void settingsChanged();
     // The new chat on screen got its id, so the window can open it.
     void sessionStarted(const QString &sessionId);

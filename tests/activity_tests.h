@@ -1,0 +1,185 @@
+#pragma once
+
+#include <QDateTime>
+#include <QDir>
+#include <QFile>
+#include <QTemporaryDir>
+#include <QtTest>
+
+#include "activity.h"
+#include "sessions.h"
+
+// What each chat is doing (working, waiting for you, done), what Claude
+// said last, and which chats you haven't read yet.
+class ActivityTests : public QObject {
+    Q_OBJECT
+
+private slots:
+    void finishedTurnIsDone() {
+        const auto t = Activity::parse(said("All set. **Tests pass.**", "end_turn"));
+        QCOMPARE(t.last, QString("end_turn"));
+        QCOMPARE(Activity::guess(t, 5), QString("done"));
+        QCOMPARE(Activity::guess(t, 99999), QString("done"));
+        // Markdown marks are left out of the one-line summary.
+        QCOMPARE(t.said, QString("All set. Tests pass."));
+    }
+
+    void unansweredToolWaitsForYou() {
+        const auto t = Activity::parse(tool("t1", "Bash", R"({"command":"rm -rf build"})"));
+        // Fresh: it may just be running. After a while: a permission prompt.
+        QCOMPARE(Activity::guess(t, 5), QString("working"));
+        QCOMPARE(Activity::guess(t, 60), QString("waiting"));
+        QCOMPARE(t.doing, QString("Running rm -rf build"));
+    }
+
+    void modesThatNeverAskKeepWorking() {
+        const QByteArray bypass = mode("bypassPermissions") + tool("t1", "Bash", R"({"command":"make"})");
+        QCOMPARE(Activity::guess(Activity::parse(bypass), 60), QString("working"));
+
+        const QByteArray edits = mode("acceptEdits") + tool("t1", "Edit", R"({"file_path":"/w/src/app.ts"})");
+        const auto t = Activity::parse(edits);
+        QCOMPARE(Activity::guess(t, 60), QString("working"));
+        QCOMPARE(t.doing, QString("Editing app.ts"));
+
+        // An edit is fine in Accept edits, but a command still asks.
+        const QByteArray mixed = mode("acceptEdits") + tool("t1", "Bash", R"({"command":"make"})");
+        QCOMPARE(Activity::guess(Activity::parse(mixed), 60), QString("waiting"));
+    }
+
+    void answeredToolIsNotTheCurrentStep() {
+        const QByteArray log = tool("t1", "Read", R"({"file_path":"/w/README.md"})") + result("t1");
+        const auto t = Activity::parse(log);
+        QCOMPARE(t.last, QString("user"));
+        QCOMPARE(t.doing, QString());
+        QCOMPARE(Activity::guess(t, 10), QString("working"));
+        QCOMPARE(Activity::guess(t, 600), QString("idle"));
+    }
+
+    void interruptedIsIdle() {
+        const QByteArray log = prompt("Fix it") + prompt("[Request interrupted by user]");
+        const auto t = Activity::parse(log);
+        QCOMPARE(Activity::guess(t, 1), QString("idle"));
+        // The interruption isn't something you asked.
+        QCOMPARE(t.asked, QString("Fix it"));
+    }
+
+    void askedSkipsRemindersAndCommands() {
+        const QByteArray log = prompt("<system-reminder>x</system-reminder>Make the list calmer")
+                               + prompt("<command-name>/clear</command-name>")
+                               + said("Done.", "end_turn");
+        const auto t = Activity::parse(log);
+        QCOMPARE(t.asked, QString("Make the list calmer"));
+        QCOMPARE(t.said, QString("Done."));
+    }
+
+    void sidechainChatterIsLeftOut() {
+        QByteArray log = said("Main reply.", "end_turn");
+        log += R"({"type":"assistant","isSidechain":true,"message":{"stop_reason":"tool_use","content":[{"type":"text","text":"helper"}]}})" "\n";
+        const auto t = Activity::parse(log);
+        QCOMPARE(t.said, QString("Main reply."));
+        QCOMPARE(Activity::guess(t, 1), QString("done"));
+    }
+
+    void runningProcessHasTheLastWord() {
+        Activity::Live busy{"busy", ""}, waiting{"waiting", "permission"}, idle{"idle", ""};
+        QCOMPARE(Activity::settle("idle", &busy, true), QString("working"));
+        QCOMPARE(Activity::settle("working", &waiting, true), QString("waiting"));
+        // At its prompt, or no process at all: nothing is running.
+        QCOMPARE(Activity::settle("working", &idle, true), QString("idle"));
+        QCOMPARE(Activity::settle("waiting", nullptr, true), QString("idle"));
+        QCOMPARE(Activity::settle("done", nullptr, true), QString("done"));
+        // No records at all (older Claude Code): the guess stands.
+        QCOMPARE(Activity::settle("waiting", nullptr, false), QString("waiting"));
+    }
+
+    void oneLineCutsLongText() {
+        QCOMPARE(Activity::oneLine("a\n\n  b   c", 80), QString("a b c"));
+        QCOMPARE(Activity::oneLine(QString(100, 'x'), 10), QString(9, 'x') + QString("…"));
+    }
+
+    void sessionsSayWhatNeedsYou() {
+        QTemporaryDir dir;
+        QDir(dir.path()).mkpath("projects/-w-demo");
+        const QString seen = dir.path() + "/seen.json";
+        // Seen file from an earlier run, so the chat below is new.
+        write(seen, R"({"since":0,"chats":{}})");
+        write(dir.path() + "/projects/-w-demo/s1.jsonl", prompt("Fix the bug") + said("Fixed. Want me to add a test?", "end_turn"));
+        write(dir.path() + "/projects/-w-demo/s2.jsonl", prompt("Long job") + tool("t9", "Edit", R"({"file_path":"/w/x.cpp"})"));
+
+        Sessions s(dir.path() + "/projects", nullptr, dir.path() + "/no-live-records", seen);
+        const QVariantMap done = s.find("s1");
+        QCOMPARE(done.value("state").toString(), QString("done"));
+        QCOMPARE(done.value("said").toString(), QString("Fixed. Want me to add a test?"));
+        QCOMPARE(done.value("asked").toString(), QString("Fix the bug"));
+        QVERIFY(done.value("unread").toBool());
+        QVERIFY(done.value("needsYou").toBool());
+
+        const QVariantMap busy = s.find("s2");
+        QCOMPARE(busy.value("state").toString(), QString("working"));
+        QCOMPARE(busy.value("doing").toString(), QString("Editing x.cpp"));
+        QVERIFY(!busy.value("needsYou").toBool());
+        QCOMPARE(s.needsYouCount(), 1);
+        QCOMPARE(s.workingCount(), 1);
+
+        // Looking at it marks it read, and that is remembered.
+        QSignalSpy changed(&s, &Sessions::changed);
+        s.markSeen("s1");
+        QCOMPARE(changed.count(), 1);
+        QVERIFY(!s.find("s1").value("unread").toBool());
+        QCOMPARE(s.needsYouCount(), 0);
+        Sessions again(dir.path() + "/projects", nullptr, dir.path() + "/no-live-records", seen);
+        QVERIFY(!again.find("s1").value("unread").toBool());
+
+        // A new reply after that is unread again.
+        QFile log(dir.path() + "/projects/-w-demo/s1.jsonl");
+        QVERIFY(log.open(QIODevice::Append));
+        log.write(prompt("Yes") + said("Added.", "end_turn"));
+        log.close();
+        QVERIFY(log.open(QIODevice::ReadWrite));
+        QVERIFY(log.setFileTime(QDateTime::currentDateTime().addSecs(5), QFileDevice::FileModificationTime));
+        log.close();
+        again.refresh();
+        QVERIFY(again.find("s1").value("unread").toBool());
+        QCOMPARE(again.find("s1").value("said").toString(), QString("Added."));
+    }
+
+    void firstRunStartsCalm() {
+        QTemporaryDir dir;
+        QDir(dir.path()).mkpath("projects/-w-demo");
+        write(dir.path() + "/projects/-w-demo/s1.jsonl", said("Old news.", "end_turn"));
+        QFile f(dir.path() + "/projects/-w-demo/s1.jsonl");
+        QVERIFY(f.open(QIODevice::ReadWrite));
+        QVERIFY(f.setFileTime(QDateTime::currentDateTime().addSecs(-60), QFileDevice::FileModificationTime));
+        f.close();
+        // No seen file yet: what finished before Vigil ran counts as read.
+        Sessions s(dir.path() + "/projects", nullptr, dir.path() + "/none", dir.path() + "/state/seen.json");
+        QCOMPARE(s.find("s1").value("state").toString(), QString("done"));
+        QVERIFY(!s.find("s1").value("unread").toBool());
+        QVERIFY(QFile::exists(dir.path() + "/state/seen.json"));
+    }
+
+#ifndef Q_MOC_RUN
+private:
+    static void write(const QString &path, const QByteArray &data) {
+        QFile f(path);
+        QVERIFY(f.open(QIODevice::WriteOnly | QIODevice::Truncate));
+        f.write(data);
+    }
+    static QByteArray prompt(const QByteArray &text) {
+        return R"({"type":"user","cwd":"/w/demo","message":{"role":"user","content":")" + text + "\"}}\n";
+    }
+    static QByteArray said(const QByteArray &text, const QByteArray &stop) {
+        return R"({"type":"assistant","message":{"stop_reason":")" + stop + R"(","content":[{"type":"text","text":")" + text + "\"}]}}\n";
+    }
+    static QByteArray tool(const QByteArray &id, const QByteArray &name, const QByteArray &input) {
+        return R"({"type":"assistant","message":{"stop_reason":"tool_use","content":[{"type":"tool_use","id":")" + id
+               + R"(","name":")" + name + R"(","input":)" + input + "}]}}\n";
+    }
+    static QByteArray result(const QByteArray &id) {
+        return R"({"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":")" + id + "\",\"content\":\"ok\"}]}}\n";
+    }
+    static QByteArray mode(const QByteArray &m) {
+        return R"({"type":"permission-mode","permissionMode":")" + m + "\"}\n";
+    }
+#endif
+};

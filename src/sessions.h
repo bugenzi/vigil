@@ -2,6 +2,7 @@
 
 #include <QFileInfo>
 #include <QFileSystemWatcher>
+#include <QHash>
 #include <QObject>
 #include <QTimer>
 #include <QVariantList>
@@ -23,15 +24,35 @@ class Sessions : public QObject {
     //               id, file (their own .jsonl), title (the task's
     //               description), agentType, model, finished (bool),
     //               updatedMs, live (not finished and written to recently)
+    //   state       "working", "waiting" (for you: a permission prompt or a
+    //               question), "done" (finished its turn) or "idle"; read
+    //               from the end of the log, for chats from the last week
+    //   said        the last thing Claude wrote, on one line
+    //   asked       the last thing you typed, on one line
+    //   doing       the step in progress ("Editing app.ts"), or ""
+    //   waitingFor  what a waiting terminal chat waits on, when it says
+    //   unread      Claude finished after you last looked at the chat
+    //   needsYou    waiting, or unread: it's your turn
     Q_PROPERTY(QVariantList sessions READ sessions NOTIFY changed)
     Q_PROPERTY(QString error READ error NOTIFY changed)
+    // How many chats are waiting for you, and how many are working.
+    Q_PROPERTY(int needsYouCount READ needsYouCount NOTIFY changed)
+    Q_PROPERTY(int workingCount READ workingCount NOTIFY changed)
 
 public:
-    explicit Sessions(const QString &projectsDir = {}, QObject *parent = nullptr);
+    // `liveDir` holds Claude Code's records of running processes
+    // (~/.claude/sessions); `seenFile` remembers when you last looked at
+    // each chat. Tests pass their own.
+    explicit Sessions(const QString &projectsDir = {}, QObject *parent = nullptr,
+                      const QString &liveDir = {}, const QString &seenFile = {});
 
     QVariantList sessions() const { return m_sessions; }
     QString error() const { return m_error; }
+    int needsYouCount() const { return m_needsYou; }
+    int workingCount() const { return m_working; }
     Q_INVOKABLE void refresh();
+    // You looked at this chat now, so what it said so far is read.
+    Q_INVOKABLE void markSeen(const QString &id);
     // Returns the map for one id, or an empty map.
     Q_INVOKABLE QVariantMap find(const QString &id) const;
     // A chat's helper agents, read from <id>/subagents beside its log;
@@ -42,7 +63,14 @@ signals:
     void changed();
 
 private:
-    QString m_dir;
+    void loadSeen();
+    void saveSeen() const;
+
+    QString m_dir, m_liveDir, m_seenFile;
+    QHash<QString, qint64> m_seen;
+    // Chats that finished before Vigil first ran count as read.
+    qint64 m_seenSince = 0;
+    int m_needsYou = 0, m_working = 0;
     QVariantList m_sessions;
     QString m_error;
     QFileSystemWatcher m_watcher;

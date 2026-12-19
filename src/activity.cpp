@@ -1,0 +1,274 @@
+#include "activity.h"
+
+#include <QCoreApplication>
+#include <QDir>
+#include <QFile>
+#include <QFileInfo>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QList>
+#include <QRegularExpression>
+
+namespace Activity {
+
+namespace {
+
+constexpr qint64 kBusy = 90;     // a log written this recently, mid-turn, is working
+constexpr qint64 kWait = 20;     // a tool call this old with no answer is waiting
+constexpr qint64 kRecent = 6 * 3600;
+
+const QSet<QString> &edits() {
+    static const QSet<QString> e{"Edit", "MultiEdit", "Write", "NotebookEdit"};
+    return e;
+}
+
+QString tr(const char *text) { return QCoreApplication::translate("Activity", text); }
+
+QStringList textsOf(const QJsonValue &content) {
+    if (content.isString())
+        return {content.toString()};
+    QStringList out;
+    for (const QJsonValue &v : content.toArray()) {
+        const QJsonObject b = v.toObject();
+        if (b.value("type").toString() == "text")
+            out << b.value("text").toString();
+    }
+    return out;
+}
+
+QString lastNonEmpty(const QStringList &parts) {
+    for (auto it = parts.crbegin(); it != parts.crend(); ++it)
+        if (!it->trimmed().isEmpty())
+            return *it;
+    return {};
+}
+
+// "Editing app.ts", "Running: npm test", in plain words.
+QString describeStep(const QString &tool, const QJsonObject &input) {
+    QString target;
+    for (const char *key : {"file_path", "notebook_path", "command", "description", "pattern", "query", "url", "skill"}) {
+        target = input.value(key).toString();
+        if (!target.isEmpty())
+            break;
+    }
+    if (edits().contains(tool) || tool == "Read")
+        target = QFileInfo(target).fileName();
+    target = oneLine(target, 70);
+    if (edits().contains(tool))
+        return tr("Editing %1").arg(target);
+    if (tool == "Read")
+        return tr("Reading %1").arg(target);
+    if (tool == "Bash")
+        return tr("Running %1").arg(target);
+    if (tool == "Grep" || tool == "Glob")
+        return tr("Searching for %1").arg(target);
+    if (tool == "WebFetch" || tool == "WebSearch")
+        return tr("Looking up %1").arg(target);
+    if (tool == "Task" || tool == "Agent")
+        return tr("A helper is on: %1").arg(target);
+    if (tool == "Skill")
+        return tr("Using the %1 skill").arg(target);
+    if (tool == "TodoWrite")
+        return tr("Updating its to-do list");
+    if (tool == "AskUserQuestion")
+        return tr("Asking you a question");
+    if (tool == "ExitPlanMode")
+        return tr("Showing you its plan");
+    return target.isEmpty() ? tr("Using %1").arg(tool) : tr("Using %1 on %2").arg(tool, target);
+}
+
+} // namespace
+
+QString oneLine(const QString &text, int limit) {
+    QString s = text;
+    // Markdown marks read as noise on one line.
+    static const QRegularExpression marks("(\\*\\*|__|`+|^#+\\s*)", QRegularExpression::MultilineOption);
+    s.remove(marks);
+    s = s.simplified();
+    if (s.size() > limit)
+        s = s.left(limit - 1).trimmed() + QStringLiteral("…");
+    return s;
+}
+
+Tail parse(const QByteArray &data) {
+    QList<QJsonObject> entries;
+    for (const QByteArray &raw : data.split('\n')) {
+        if (raw.trimmed().isEmpty())
+            continue;
+        const QJsonDocument doc = QJsonDocument::fromJson(raw);
+        if (doc.isObject())
+            entries << doc.object();
+    }
+
+    Tail tail;
+    for (auto it = entries.crbegin(); it != entries.crend() && tail.mode.isEmpty(); ++it)
+        if (it->value("type").toString() == "permission-mode")
+            tail.mode = it->value("permissionMode").toString();
+
+    // The last real message decides what the chat is doing.
+    for (auto it = entries.crbegin(); it != entries.crend(); ++it) {
+        const QJsonObject &o = *it;
+        const QString type = o.value("type").toString();
+        if (type == "continued-in") {
+            tail.last = "continued";
+            break;
+        }
+        if ((type != "user" && type != "assistant") || o.value("isMeta").toBool() || o.value("isSidechain").toBool())
+            continue;
+        const QJsonObject msg = o.value("message").toObject();
+        if (type == "assistant") {
+            const QString stop = msg.value("stop_reason").toString();
+            if (stop == "end_turn") {
+                tail.last = "end_turn";
+            } else if (stop == "tool_use") {
+                tail.last = "tool_use";
+                for (const QJsonValue &v : msg.value("content").toArray()) {
+                    const QJsonObject b = v.toObject();
+                    if (b.value("type").toString() == "tool_use")
+                        tail.pendingTools.insert(b.value("name").toString());
+                }
+            } else {
+                tail.last = "assistant";
+            }
+        } else {
+            tail.last = textsOf(msg.value("content")).join(' ').contains("[Request interrupted") ? "interrupted" : "user";
+        }
+        break;
+    }
+
+    // What Claude said last, and what you asked last.
+    for (auto it = entries.crbegin(); it != entries.crend() && (tail.said.isEmpty() || tail.asked.isEmpty()); ++it) {
+        const QJsonObject &o = *it;
+        if (o.value("isSidechain").toBool() || o.value("isMeta").toBool())
+            continue;
+        const QString type = o.value("type").toString();
+        const QJsonValue content = o.value("message").toObject().value("content");
+        if (tail.said.isEmpty() && type == "assistant") {
+            const QString text = lastNonEmpty(textsOf(content));
+            if (!text.isEmpty())
+                tail.said = oneLine(text, 240);
+        }
+        if (tail.asked.isEmpty() && type == "user") {
+            QString text = lastNonEmpty(textsOf(content));
+            static const QRegularExpression reminder("<system-reminder>.*?</system-reminder>",
+                                                     QRegularExpression::DotMatchesEverythingOption);
+            text.remove(reminder);
+            if (!text.trimmed().isEmpty() && !text.trimmed().startsWith('<') && !text.contains("[Request interrupted"))
+                tail.asked = oneLine(text, 160);
+        }
+    }
+
+    // The step in progress: the newest tool call with no answer yet.
+    QSet<QString> answered;
+    for (auto it = entries.crbegin(); it != entries.crend(); ++it) {
+        const QJsonObject &o = *it;
+        if (o.value("isSidechain").toBool())
+            continue;
+        const QString type = o.value("type").toString();
+        const QJsonValue content = o.value("message").toObject().value("content");
+        if (type == "user") {
+            for (const QJsonValue &v : content.toArray()) {
+                const QJsonObject b = v.toObject();
+                if (b.value("type").toString() == "tool_result")
+                    answered.insert(b.value("tool_use_id").toString());
+            }
+            continue;
+        }
+        if (type != "assistant")
+            continue;
+        const QJsonArray blocks = content.toArray();
+        for (qsizetype i = blocks.size() - 1; i >= 0; --i) {
+            const QJsonObject block = blocks.at(i).toObject();
+            if (block.value("type").toString() != "tool_use" || answered.contains(block.value("id").toString()))
+                continue;
+            tail.doing = describeStep(block.value("name").toString(), block.value("input").toObject());
+            break;
+        }
+        break;
+    }
+    return tail;
+}
+
+Tail readTail(const QString &path, qint64 bytes) {
+    QFile file(path);
+    if (!file.open(QIODevice::ReadOnly))
+        return {};
+    const qint64 size = file.size();
+    if (size > bytes) {
+        file.seek(size - bytes);
+        file.readLine();  // drop the cut first line
+    }
+    return parse(file.readAll());
+}
+
+QString guess(const Tail &tail, qint64 age) {
+    if (tail.last == "end_turn")
+        return "done";
+    if (tail.last == "tool_use" && age > kWait) {
+        // Nothing can be asking for permission in these modes.
+        const bool cannotAsk = tail.mode == "bypassPermissions"
+                               || (tail.mode == "acceptEdits" && [&] {
+                                      for (const QString &t : tail.pendingTools)
+                                          if (!edits().contains(t))
+                                              return false;
+                                      return true;
+                                  }());
+        if (cannotAsk)
+            return age < kBusy * 10 ? "working" : "idle";
+        return age < kRecent ? "waiting" : "idle";
+    }
+    if (tail.last == "tool_use" || tail.last == "assistant" || tail.last == "user")
+        return age < kBusy ? "working" : "idle";
+    return "idle";
+}
+
+QHash<QString, Live> liveSessions(const QString &dir, bool *ok) {
+    QHash<QString, Live> live;
+    const QDir d(dir);
+    *ok = d.exists();
+    if (!*ok)
+        return live;
+    static const QRegularExpression name("^\\d{1,10}\\.json$");
+    for (const QFileInfo &fi : d.entryInfoList({"*.json"}, QDir::Files)) {
+        if (!name.match(fi.fileName()).hasMatch())
+            continue;
+        QFile f(fi.absoluteFilePath());
+        if (!f.open(QIODevice::ReadOnly))
+            continue;
+        const QJsonObject rec = QJsonDocument::fromJson(f.readAll()).object();
+        const QString sid = rec.value("sessionId").toString();
+        const qint64 pid = rec.value("pid").toInteger();
+        if (sid.isEmpty() || pid <= 0)
+            continue;
+        // A reused pid isn't the process the record names.
+        QFile stat(QString("/proc/%1/stat").arg(pid));
+        if (!stat.open(QIODevice::ReadOnly))
+            continue;
+        const QByteArray s = stat.readAll();
+        const int close = s.lastIndexOf(')');
+        const QList<QByteArray> fields = s.mid(close + 2).split(' ');
+        if (fields.size() <= 19 || QString::fromLatin1(fields.at(19)) != rec.value("procStart").toString())
+            continue;
+        live.insert(sid, {rec.value("status").toString(), oneLine(rec.value("waitingFor").toString(), 60)});
+    }
+    return live;
+}
+
+QString settle(const QString &g, const Live *live, bool known) {
+    if (!known)
+        return g;
+    if (live) {
+        if (live->status == "waiting")
+            return "waiting";
+        if (live->status == "busy")
+            return "working";
+    }
+    // The process is at its prompt, or there is none: nothing is running,
+    // whatever the log looks like.
+    if (g == "working" || g == "waiting")
+        return "idle";
+    return g;
+}
+
+} // namespace Activity

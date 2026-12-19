@@ -26,6 +26,27 @@ It's made to be easy to read with dyslexia: the text is large, the line
 spacing is wide, and you can change the size. Colour is never the only signal: changed lines have a − or
 a +, and coloured tags have a word on them.
 
+## The board
+
+Vigil opens on a board with every Claude Code chat on your machine as a
+card. Chats that need you come first, then the ones working, then the last
+day. Each card says, in big words, whether it needs you, is working, or is
+done, what it is doing right now, and its last few steps.
+
+From a card you can:
+
+- **Tell it** something (`t`): answer a finished chat, or change the course
+  of a working one.
+- **Stop** it (`s`).
+- **Show its terminal** (`f`), when it waits for your OK there.
+- **Open** the whole chat (`Enter`), with its work log and git.
+
+Chats Vigil started stop at once. To stop and steer chats running in a
+terminal, turn on **Aa → Terminal chats**. That adds one Claude Code hook
+to `~/.claude/settings.json` (a backup is kept). Before each step, the hook
+checks if you pressed Stop or gave a new direction. Turn it off to remove
+it. It works for chats started after you turn it on.
+
 ## Features
 
 <table>
@@ -112,7 +133,7 @@ app launcher. You need Qt 6 (`qt6-base`, `qt6-declarative`, `qt6-wayland`),
 ## Use
 
 ```sh
-vigil                 # opens the newest chat
+vigil                 # opens the board
 vigil ~/Work/project  # opens the newest chat in that folder
 ```
 
@@ -120,6 +141,8 @@ vigil ~/Work/project  # opens the newest chat in that folder
 
 | Key | Action |
 | --- | --- |
+| `Ctrl+H` | The board, or back to the open chat |
+| `Ctrl+N` | New chat |
 | `Ctrl+L` | Focus the message box |
 | `Enter` / `Shift+Enter` | Send / new line |
 | `/` | Commands: `/new`, `/plan`, `/model opus`, `/effort high`, `/compact`, `/terminal`, and your skills |

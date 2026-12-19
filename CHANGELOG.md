@@ -4,6 +4,29 @@ All notable changes to Vigil. Versions follow [Semantic Versioning](https://semv
 
 ## Unreleased
 
+### Added
+- **The board.** Vigil opens on every Claude Code chat as a card, across
+  projects. Chats that need you come first, then the ones working, then the
+  last 24 hours. Each card says its state in a large word with a shape
+  (Needs your OK, Your turn, Working, Done, Stopped), what it does now, and
+  its last steps as they happen.
+- **Stop and steer from the card.** Working cards have Stop and a "Tell it"
+  box to change course. Chats Vigil runs stop at once. Chats in a terminal
+  use an opt-in Claude Code hook (Aa → Terminal chats) that hands your
+  words to Claude at its next step.
+- **Answer from the card.** "Your turn" cards take your answer, or Go ahead.
+  "Needs your OK" cards bring the chat's terminal forward.
+- **Keyboard first.** Arrows or j/k move, Enter opens, t tells it, s stops,
+  f shows the terminal, Esc goes back, Ctrl+H toggles the board, Ctrl+N
+  starts a chat. The focused card shows its keys.
+- The chat list says each chat's state in a word and a mark, and how many
+  need you. Chats you haven't read since Claude finished say "Your turn".
+- "Less movement" in Aa turns off the board's motion.
+
+### Changed
+- Needs you uses the Omarchy theme's yellow, beside a word and a shape.
+- The message box loses A−/A+; Aa and Ctrl+= still change the text size.
+
 ### Fixed
 - Plain web addresses in replies are clickable links.
 - In Git, the "Not staged yet" heading stays in view when its first file is

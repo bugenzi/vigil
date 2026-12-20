@@ -17,6 +17,7 @@
 #include "repo.h"
 #include "sessions.h"
 #include "steering.h"
+#include "projectmap.h"
 #include "theme.h"
 #include "transcript.h"
 #include "translator.h"
@@ -91,6 +92,7 @@ int main(int argc, char *argv[]) {
     Steering steering(nullptr, demo.isEmpty() ? QString() : demo + "/settings.json",
                       demo.isEmpty() ? QString() : demo + "/state/steer");
     steering.startHeartbeat();
+    ProjectMap projectMap;
 
     QQmlApplicationEngine engine;
     QObject::connect(&translator, &Translator::changed, &engine, &QQmlEngine::retranslate);
@@ -104,6 +106,7 @@ int main(int argc, char *argv[]) {
     context->setContextProperty("launcher", &launcher);
     context->setContextProperty("voice", &voice);
     context->setContextProperty("steering", &steering);
+    context->setContextProperty("projectMap", &projectMap);
     // A folder passed on the command line opens its newest chat first.
     context->setContextProperty("startFolder", app.arguments().value(1));
     context->setContextProperty("devShowImage", qEnvironmentVariableIntValue("VIGIL_SHOW_IMAGE"));

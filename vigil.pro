@@ -7,6 +7,7 @@ TEMPLATE = app
 HEADERS += \
     src/activity.h \
     src/images.h \
+    src/projectmap.h \
     src/chat.h \
     src/chats.h \
     src/launcher.h \
@@ -22,6 +23,7 @@ SOURCES += \
     src/main.cpp \
     src/activity.cpp \
     src/images.cpp \
+    src/projectmap.cpp \
     src/chat.cpp \
     src/chats.cpp \
     src/launcher.cpp \

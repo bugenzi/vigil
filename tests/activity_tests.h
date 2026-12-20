@@ -19,6 +19,10 @@
 
 #include "activity.h"
 #include "images.h"
+#include "projectmap.h"
+
+#include <QProcess>
+#include <cmath>
 #include "transcript.h"
 #include "launcher.h"
 #include "sessions.h"
@@ -462,6 +466,91 @@ private slots:
         const QVariantMap changes = item.value("changes").toMap();
         QCOMPARE(changes.value("files").toList().size(), 1);
         QVERIFY(changes.value("words").toString().contains(QString::fromUtf8("(+1 −1)")));
+    }
+
+    // ---- Project map ----------------------------------------------------
+
+    void treemapFillsTheSpaceWithoutOverlap() {
+        const QList<double> weights{50, 25, 12, 8, 5};
+        const QList<QRectF> r = ProjectMap::treemap(weights, 1.6);
+        QCOMPARE(r.size(), 5);
+        double area = 0;
+        for (int i = 0; i < r.size(); ++i) {
+            area += r[i].width() * r[i].height();
+            QVERIFY(r[i].left() >= -1e-9 && r[i].right() <= 1 + 1e-9);
+            QVERIFY(r[i].top() >= -1e-9 && r[i].bottom() <= 1 + 1e-9);
+            for (int j = i + 1; j < r.size(); ++j)
+                QVERIFY(r[i].intersected(r[j]).width() * r[i].intersected(r[j]).height() < 1e-9);
+        }
+        QVERIFY(std::abs(area - 1.0) < 1e-6);
+        // Sized by weight: the biggest gets half.
+        QVERIFY(std::abs(r[0].width() * r[0].height() - 0.5) < 1e-6);
+    }
+
+    void foldersBecomeBlocks() {
+        QStringList files{"README.md", "docs/a.md"};
+        for (int i = 0; i < 30; ++i)
+            files << QString("src/board/f%1.ts").arg(i);
+        for (int i = 0; i < 10; ++i)
+            files << QString("src/api/g%1.ts").arg(i);
+        files << "src/main.ts";
+        const auto groups = ProjectMap::group(files, 12);
+        // src holds most files, so it is split one level deeper.
+        QStringList dirs;
+        for (const auto &g : groups)
+            dirs << g.dir;
+        QCOMPARE(dirs.first(), QString("src/board"));
+        QVERIFY(dirs.contains("src/api"));
+        QVERIFY(dirs.contains("src"));   // src/main.ts
+        QVERIFY(dirs.contains(""));      // README.md, at the top
+        QVERIFY(!dirs.contains("src/board/f0.ts"));
+        // Too many folders: the smallest are grouped together.
+        QStringList many;
+        for (int i = 0; i < 20; ++i)
+            for (int j = 0; j <= i; ++j)
+                many << QString("d%1/x%2").arg(i).arg(j);
+        const auto capped = ProjectMap::group(many, 5);
+        QCOMPARE(capped.size(), 5);
+        QCOMPARE(capped.last().dir, QString("…"));
+    }
+
+    void projectFilesHonourGitignore() {
+        QTemporaryDir dir;
+        const auto run = [&](const QStringList &args) {
+            QProcess p;
+            p.setWorkingDirectory(dir.path());
+            p.start("git", args);
+            return p.waitForFinished(5000) && p.exitCode() == 0;
+        };
+        write(dir.path() + "/.gitignore", "build/\n*.log\n");
+        QDir(dir.path()).mkpath("src");
+        QDir(dir.path()).mkpath("build");
+        write(dir.path() + "/src/app.ts", "x");
+        write(dir.path() + "/build/out.js", "x");
+        write(dir.path() + "/debug.log", "x");
+        if (!run({"init", "-q"}))
+            QSKIP("git is not available");
+        bool cut = false;
+        QCOMPARE(ProjectMap::listFiles(dir.path(), 100, &cut), (QStringList{".gitignore", "src/app.ts"}));
+        QVERIFY(!cut);
+        QCOMPARE(ProjectMap::listFiles(dir.path(), 1, &cut).size(), 1);
+        QVERIFY(cut);
+    }
+
+    void mapOutsideGitSkipsBuildOutput() {
+        QTemporaryDir dir;
+        QDir(dir.path()).mkpath("src");
+        QDir(dir.path()).mkpath("node_modules/x");
+        QDir(dir.path()).mkpath(".cache");
+        write(dir.path() + "/src/a.py", "x");
+        write(dir.path() + "/node_modules/x/i.js", "x");
+        write(dir.path() + "/.cache/c", "x");
+        ProjectMap map;
+        map.setRoot(dir.path());
+        QCOMPARE(map.fileCount(), 1);
+        QCOMPARE(map.blocks().value(0).toMap().value("label").toString(), QString("src"));
+        QCOMPARE(map.blockOf(dir.path() + "/src/a.py"), 0);
+        QCOMPARE(map.blockOf(dir.path() + "/node_modules/x/i.js"), -1);
     }
 
     // ---- Pictures -------------------------------------------------------

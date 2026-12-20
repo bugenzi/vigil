@@ -796,6 +796,9 @@ Rectangle {
                         result: slot.model.result || ""
                         isError: !!slot.model.isError
                         done: !!slot.model.done
+                        changes: slot.model.kind === "assistant"
+                                 ? (transcript.count, pane.foldTick, transcript.turnChanges(slot.index, !chat.running && !pane.terminalWorking))
+                                 : ({})
                     }
                 }
             }

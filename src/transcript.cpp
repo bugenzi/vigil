@@ -313,10 +313,12 @@ QVariantMap Transcript::usage() const {
     return u;
 }
 
-QVariantMap Transcript::turnChanges(int row) const {
+QVariantMap Transcript::turnChanges(int row, bool newestDone) const {
     if (row < 0 || row >= m_rows.size() || m_rows.at(row).kind != "assistant")
         return {};
     const int turn = m_rowTurn.value(row);
+    if (!newestDone && turn == m_turnRows.size())
+        return {};
     // Only Claude's last words in the turn carry the note.
     for (int i = row + 1; i < m_rows.size() && m_rowTurn.at(i) == turn; ++i)
         if (m_rows.at(i).kind == "assistant" || m_rows.at(i).kind == "tool")

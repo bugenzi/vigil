@@ -17,6 +17,8 @@ Item {
     property string result: ""
     property bool isError: false
     property bool done: false
+    // Claude's last reply in a finished turn: what the turn changed.
+    property var changes: ({})
 
     height: loader.item ? loader.item.implicitHeight + gapBelow : 0
     // More air before a new speaker, less between tool steps.
@@ -157,6 +159,27 @@ Item {
                 MarkdownView {
                     width: parent.width
                     markdown: row.body
+                }
+                // A quiet note under the reply, set off by a thin line.
+                Item {
+                    visible: changeNote.visible
+                    width: parent.width
+                    height: changeNote.implicitHeight + Style.gap * 2
+                    Rectangle {
+                        x: 0
+                        y: Style.gap
+                        width: 1
+                        height: parent.height - Style.gap * 1.5
+                        color: Style.line
+                    }
+                    WhatChanged {
+                        id: changeNote
+                        x: 14
+                        y: Style.gap
+                        width: parent.width - 14
+                        changes: row.changes
+                        onFileClicked: path => win.showFile(path)
+                    }
                 }
             }
         }

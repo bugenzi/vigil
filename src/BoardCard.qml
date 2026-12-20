@@ -282,6 +282,19 @@ FocusScope {
                 elide: Text.ElideRight
             }
 
+            // A finished turn: which files changed and whether tests passed.
+            // A file opens the chat at that file's changes.
+            WhatChanged {
+                Layout.fillWidth: true
+                visible: (card.view === "done" || card.view === "yourturn") && !!(card.item.changes && card.item.changes.words)
+                changes: card.item.changes || ({})
+                maxFiles: card.view === "yourturn" ? 4 : 2
+                onFileClicked: path => {
+                    card.open();
+                    Qt.callLater(win.showFile, path);
+                }
+            }
+
             // The last steps, newest on top. A new one fades in, so you can
             // see it is moving.
             ListView {

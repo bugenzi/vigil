@@ -150,9 +150,9 @@ public:
     Q_INVOKABLE QVariantList fileEdits(const QString &path) const;
     // "What changed" (Activity::summarize) for the turn that `row` ends.
     // Empty unless `row` is Claude's last text in its turn and the turn
-    // used a tool. While the newest turn still runs, its last text may not
-    // be final yet; the view waits for the reply to finish.
-    Q_INVOKABLE QVariantMap turnChanges(int row) const;
+    // used a tool. While the newest turn still runs its last text may not
+    // be final, so pass newestDone false then and it stays empty.
+    Q_INVOKABLE QVariantMap turnChanges(int row, bool newestDone = true) const;
 
     // Parses one JSON line and appends/updates rows. Public for tests.
     void consumeLine(const QByteArray &line);

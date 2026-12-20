@@ -6,7 +6,8 @@
 
 Writes DIR/claude (a fake ~/.claude: projects/ and seen.json) and DIR/work
 (the chats' folders). Ages are counted from now, so take the screenshot
-right after: two chats need you, two are working, two finished earlier.
+right after: two chats need you, a few are working, and the rest finished
+over the last week, across six projects.
 """
 import json
 import os
@@ -184,6 +185,53 @@ chat("shop-app", "88888888-bbbb-4000-8000-000000000008", "Free shipping over 50 
       tool(2, "Read", {"file_path": shop + "/tests/cart.test.ts"})],
      6)
 
+# More chats across more projects, so the chat list looks like a real
+# week: a few finished today, some from yesterday, and older ones that
+# fold into "Earlier".
+DAY = 24 * 3600
+
+
+def finished(project, n, title, ask, answer, age):
+    sid = "%08x-%04x-4000-8000-%012x" % (0x90000000 + n, 0x1000 + n, n)
+    chat(project, sid, title, [ask, said(answer)], age, read=True)
+
+
+finished("shop-app", 1, "Rename the cart store", "Rename cartStore to basket",
+         "Renamed it in 6 files. Tests pass.", 1 * DAY + 3600)
+finished("shop-app", 2, "Add a size guide to the product page", "Add a size guide",
+         "Added a size guide under the price, with a table for shoes and shirts.", 3 * DAY)
+finished("shop-app", 3, "Fix the price rounding in euros", "Prices show 9.989 instead of 9.99",
+         "Prices now round to two places everywhere.", 5 * DAY)
+finished("api-server", 4, "Add rate limits to the login route", "Add rate limits to login",
+         "Login now allows 10 tries a minute per address.", 5 * 3600)
+finished("api-server", 5, "Move secrets out of the config file", "Move secrets to env vars",
+         "Secrets now come from the environment. I updated the README.", 4 * DAY)
+finished("blog", 6, "Write a post about the new theme", "Draft a post about the dark mode",
+         "Drafted the post in posts/dark-mode.md, about 600 words.", 2 * DAY + 4 * 3600)
+finished("photo-sync", 7, "Sync only new photos", "Only upload photos that changed",
+         "It now compares file hashes and skips photos it already sent.", 2 * 3600)
+finished("photo-sync", 8, "Show progress while uploading", "Show how far the upload is",
+         "A progress line shows files done, files left and the speed.", 26 * 3600)
+finished("photo-sync", 9, "Retry when the network drops", "Retry uploads when wifi drops",
+         "Uploads retry three times with a short wait in between.", 6 * DAY)
+finished("vigil", 10, "Make the help page easier to read", "Bigger text on the help page",
+         "The help page uses the base size and more space between lines.", 30 * 3600)
+finished("vigil", 11, "Remember the window size", "Remember the window size between runs",
+         "Vigil now opens at the size you left it.", 8 * DAY)
+finished("home-lab", 12, "Back up the media server every night", "Nightly backups for the media server",
+         "A timer runs the backup at 3:00 and keeps the last 7 copies.", 3 * DAY + 3600)
+finished("home-lab", 13, "Update the router firmware notes", "Write down how to update the router",
+         "Wrote docs/router.md with the steps and the rollback plan.", 9 * DAY)
+photo = os.path.join(work, "photo-sync")
+chat("photo-sync", "99999999-cccc-4000-8000-000000000009", "Make thumbnails for the album page",
+     ["Make small thumbnails for the album page",
+      tool(1, "Read", {"file_path": photo + "/src/album.py"}), result(1),
+      tool(2, "Grep", {"pattern": "def resize"}), result(2),
+      edit(3, photo + "/src/thumbs.py", "pass", "img.thumbnail((320, 320))"), result(3),
+      tool(4, "Bash", {"command": "pytest tests/test_thumbs.py"}), result(4, "3 passed"),
+      edit(5, photo + "/src/album.py", "full", "thumb")],
+     3)
+
 os.makedirs(claude, exist_ok=True)
 with open(os.path.join(claude, "seen.json"), "w") as f:
     json.dump({"since": 0, "chats": seen}, f)
@@ -197,6 +245,7 @@ for n, (sid, status) in enumerate([("33333333-cccc-4000-8000-000000000003", "bus
                                    ("44444444-dddd-4000-8000-000000000004", "busy"),
                                    ("77777777-aaaa-4000-8000-000000000007", "busy"),
                                    ("88888888-bbbb-4000-8000-000000000008", "waiting"),
+                                   ("99999999-cccc-4000-8000-000000000009", "busy"),
                                    ("22222222-bbbb-4000-8000-000000000002", "waiting")]):
     with open(os.path.join(claude, "sessions", "%d.json" % (1 + n)), "w") as f:
         json.dump({"pid": 1, "sessionId": sid, "status": status, "procStart": start}, f)

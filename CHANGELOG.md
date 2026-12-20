@@ -5,6 +5,25 @@ All notable changes to Vigil. Versions follow [Semantic Versioning](https://semv
 ## Unreleased
 
 ### Added
+- **A chat list with room to breathe.** The list is wider (about 320 px)
+  and you can drag its edge to resize it; Vigil remembers. Titles get two
+  lines, and the whole title shows on hover or keyboard focus.
+- **Projects you can tell apart.** Each project has a header with a
+  monogram badge ("SA" for shop-app) in a colour from your Omarchy theme,
+  and how many chats need you or work, as a shape and a number
+  (◆ 1 · ◇ 2). Board cards carry the same badge. Click a header, or press
+  Enter or ←/→, to fold a project shut; Vigil remembers.
+- **What matters first.** Projects with a chat that needs you come first,
+  then working ones. Inside, chats that need you, then working, then the
+  newest. Chats older than two days fold into "Earlier (n)".
+- **Rows that show life.** A working chat says what it does now
+  ("Editing Checkout.tsx"), changing with a soft fade, with a slowly
+  breathing mark and its last steps as dots. Chats that need you have a
+  bar in the theme's attention colour. Done chats are quieter. "Less
+  movement" turns the motion off.
+- **Alt+↑ / Alt+↓** open the chat above or below, from anywhere.
+- The open chat has a filled background and a bar, and the Board sits at
+  the top as a card with a big "need you" count.
 - **The board.** Vigil opens on every Claude Code chat as a card, across
   projects. Chats that need you come first, then the ones working, then the
   last 24 hours. Each card says its state in a large word with a shape

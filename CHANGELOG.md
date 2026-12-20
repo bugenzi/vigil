@@ -32,6 +32,22 @@ All notable changes to Vigil. Versions follow [Semantic Versioning](https://semv
 - The chat list says each chat's state in a word and a mark, and how many
   need you. Chats you haven't read since Claude finished say "Your turn".
 - "Less movement" in Aa turns off the board's motion.
+- **Pictures.** Screenshots and images Claude reads or you paste show as
+  thumbnails in the chat and on cards. Click one for a big view: arrows
+  flip, o opens it in your viewer, Esc closes. Only local files, with size
+  limits.
+- **Project map.** The Map tab shows the project's folders as blocks sized
+  by file count, with readable file names. Each working chat is a marker on
+  the file it is on, and changed files show lines added and removed. One
+  sentence on top says what is happening. Honours .gitignore and caps big
+  repos.
+- **Act from the map.** Pick a file with j/k or a click. t tells the chat
+  to look at it, o opens it in your editor.
+- **Replay.** r on the map replays a chat step by step on a timeline. The
+  marker moves to each file, with the step's words and pictures. Space
+  plays and pauses, ←/→ step, Esc goes back to live.
+- **Several chats at once.** "+ Several chats" (Ctrl+Shift+N) starts up to
+  three chats in one project, each with its own task.
 
 ### Changed
 - Needs you uses the Omarchy theme's yellow, beside a word and a shape.

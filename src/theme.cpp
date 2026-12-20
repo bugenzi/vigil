@@ -9,6 +9,7 @@
 #include <QJsonObject>
 #include <QRegularExpression>
 #include <QStandardPaths>
+#include <algorithm>
 #include <cmath>
 
 Theme::Theme(const QString &directory, QObject *parent, const QString &hyprctl)
@@ -76,12 +77,37 @@ QString Theme::readColor(const QString &path, const QString &key, const QString 
     return fallback;
 }
 
-// Black or white, whichever reads on the accent (WCAG relative luminance).
-QString Theme::accentForeground() const {
-    const QColor c(m_accent);
+namespace {
+// WCAG relative luminance.
+double luminance(const QColor &c) {
     auto linear = [](double v) { return v <= .04045 ? v / 12.92 : std::pow((v + .055) / 1.055, 2.4); };
-    const double luminance = .2126 * linear(c.redF()) + .7152 * linear(c.greenF()) + .0722 * linear(c.blueF());
-    return luminance > .179 ? "black" : "white";
+    return .2126 * linear(c.redF()) + .7152 * linear(c.greenF()) + .0722 * linear(c.blueF());
+}
+} // namespace
+
+// Black or white, whichever reads on the accent.
+QString Theme::accentForeground() const {
+    return luminance(QColor(m_accent)) > .179 ? "black" : "white";
+}
+
+double Theme::contrast(const QString &a, const QString &b) {
+    const double la = luminance(QColor(a)), lb = luminance(QColor(b));
+    return (std::max(la, lb) + .05) / (std::min(la, lb) + .05);
+}
+
+QStringList Theme::readPalette(const QString &path) {
+    // Vigil's own panel colour, when the theme names no background.
+    const QString background = readColor(path, "background", "#13171a");
+    QStringList out;
+    for (const char *key : {"blue", "green", "magenta", "cyan", "red", "bright_blue", "bright_green",
+                            "bright_magenta", "bright_cyan", "bright_red"}) {
+        const QString c = readColor(path, key, {}).toLower();
+        if (!c.isEmpty() && !out.contains(c) && contrast(c, background) >= 3.0)
+            out << c;
+    }
+    if (out.size() < 3)
+        out = {"#7ea6d8", "#86c29b", "#b59ad6", "#78c2c2", "#d68f9e", "#9fb0c2"};
+    return out;
 }
 
 void Theme::reload() {
@@ -105,9 +131,11 @@ void Theme::reload() {
 
     const auto accent = readAccent(m_directory + "/theme/colors.toml");
     const auto attention = readColor(m_directory + "/theme/colors.toml", "yellow", "#E5C07B");
-    if (accent != m_accent || attention != m_attention) {
+    const auto palette = readPalette(m_directory + "/theme/colors.toml");
+    if (accent != m_accent || attention != m_attention || palette != m_palette) {
         m_accent = accent;
         m_attention = attention;
+        m_palette = palette;
         emit changed();
     }
 }

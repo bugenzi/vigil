@@ -5,6 +5,7 @@
 #include <QtTest>
 
 #include "activity_tests.h"
+#include "chatlist_tests.h"
 #include "claude_tests.h"
 #include "core_tests.h"
 #include "repo_tests.h"
@@ -18,5 +19,6 @@ int main(int argc, char *argv[]) {
     { RepoTests t; status |= QTest::qExec(&t, argc, argv); }
     { ClaudeTests t; status |= QTest::qExec(&t, argc, argv); }
     { ActivityTests t; status |= QTest::qExec(&t, argc, argv); }
+    { ChatListTests t; status |= QTest::qExec(&t, argc, argv); }
     return status;
 }

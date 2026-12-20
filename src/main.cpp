@@ -12,6 +12,7 @@
 #include <QTimer>
 #include <QUrl>
 
+#include "chatlist.h"
 #include "chats.h"
 #include "launcher.h"
 #include "repo.h"
@@ -95,6 +96,7 @@ int main(int argc, char *argv[]) {
                       demo.isEmpty() ? QString() : demo + "/state/steer");
     steering.startHeartbeat();
     ProjectMap projectMap;
+    ChatList chatList;
 
     QQmlApplicationEngine engine;
     QObject::connect(&translator, &Translator::changed, &engine, &QQmlEngine::retranslate);
@@ -109,6 +111,7 @@ int main(int argc, char *argv[]) {
     context->setContextProperty("voice", &voice);
     context->setContextProperty("steering", &steering);
     context->setContextProperty("projectMap", &projectMap);
+    context->setContextProperty("chatList", &chatList);
     // A folder passed on the command line opens its newest chat first.
     context->setContextProperty("startFolder", app.arguments().value(1));
     context->setContextProperty("devShowImage", qEnvironmentVariableIntValue("VIGIL_SHOW_IMAGE"));

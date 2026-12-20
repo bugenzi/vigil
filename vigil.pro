@@ -9,6 +9,7 @@ HEADERS += \
     src/images.h \
     src/projectmap.h \
     src/chat.h \
+    src/chatlist.h \
     src/chats.h \
     src/launcher.h \
     src/repo.h \
@@ -25,6 +26,7 @@ SOURCES += \
     src/images.cpp \
     src/projectmap.cpp \
     src/chat.cpp \
+    src/chatlist.cpp \
     src/chats.cpp \
     src/launcher.cpp \
     src/repo.cpp \

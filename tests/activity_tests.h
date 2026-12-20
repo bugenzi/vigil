@@ -9,7 +9,10 @@
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QElapsedTimer>
 #include <QSignalSpy>
+#include <QThread>
+#include <thread>
 
 #include "activity.h"
 #include "launcher.h"
@@ -207,6 +210,12 @@ private slots:
         QCOMPARE(root.value("model").toString(), QString("opus"));
         const QJsonArray pre = root.value("hooks").toObject().value("PreToolUse").toArray();
         QCOMPARE(pre.size(), 2);
+        // The permission hook goes in with it, with time to wait for you.
+        const QJsonArray ask = root.value("hooks").toObject().value("PermissionRequest").toArray();
+        QCOMPARE(ask.size(), 1);
+        const QJsonObject askHook = ask.at(0).toObject().value("hooks").toArray().at(0).toObject();
+        QCOMPARE(askHook.value("command").toString(), QString("\"/usr/bin/vigil\" --permission-hook"));
+        QCOMPARE(askHook.value("timeout").toInt(), 90);
         const QJsonObject ours = pre.at(1).toObject();
         QCOMPARE(ours.value("matcher").toString(), QString("*"));
         QCOMPARE(ours.value("hooks").toArray().at(0).toObject().value("command").toString(),
@@ -222,7 +231,93 @@ private slots:
         root = read(settings);
         QCOMPARE(root.value("model").toString(), QString("opus"));
         QCOMPARE(root.value("hooks").toObject().value("PreToolUse").toArray().size(), 1);
+        QVERIFY(!root.value("hooks").toObject().contains("PermissionRequest"));
         QVERIFY(root.value("hooks").toObject().contains("Stop"));
+    }
+
+    void olderInstallGetsThePermissionHookAdded() {
+        QTemporaryDir dir;
+        const QString settings = dir.path() + "/settings.json";
+        // Milestone 1 added only the steer hook.
+        write(settings, R"({"hooks":{"PreToolUse":[{"matcher":"*","hooks":[{"type":"command","command":"vigil --steer-hook"}]}]}})");
+        Steering s(nullptr, settings, dir.path() + "/state/steer", "vigil --steer-hook");
+        QVERIFY(!s.installed());
+        QVERIFY(s.install());
+        QVERIFY(s.installed());
+        const QJsonObject hooks = read(settings).value("hooks").toObject();
+        QCOMPARE(hooks.value("PreToolUse").toArray().size(), 1);
+        QCOMPARE(hooks.value("PermissionRequest").toArray().size(), 1);
+    }
+
+    void permissionHookStaysOutOfTheWayWhenVigilIsClosed() {
+        QTemporaryDir dir;
+        QElapsedTimer t;
+        t.start();
+        // No heartbeat: say nothing at once, so the terminal asks.
+        QCOMPARE(Steering::runPermissionHook(askInput(), dir.path(), 5000), QByteArray());
+        QVERIFY(t.elapsed() < 1000);
+        QVERIFY(!QFile::exists(dir.path() + "/ask/abcd1234-0000.json"));
+    }
+
+    void permissionHookPassesOnYourAllow() {
+        QTemporaryDir dir;
+        alive(dir.path());
+        std::thread answerer([&] {
+            Steering s(nullptr, dir.path() + "/settings.json", dir.path() + "/steer", "vigil --steer-hook");
+            for (int i = 0; i < 100 && !s.allow("abcd1234-0000"); ++i)
+                QThread::msleep(20);
+        });
+        const QByteArray out = Steering::runPermissionHook(askInput(), dir.path(), 4000, 20);
+        answerer.join();
+        const QJsonObject decision = QJsonDocument::fromJson(out).object().value("hookSpecificOutput").toObject();
+        QCOMPARE(decision.value("hookEventName").toString(), QString("PermissionRequest"));
+        QCOMPARE(decision.value("decision").toObject().value("behavior").toString(), QString("allow"));
+        // Both files are cleared.
+        QVERIFY(!QFile::exists(dir.path() + "/ask/abcd1234-0000.json"));
+        QVERIFY(!QFile::exists(dir.path() + "/answer/abcd1234-0000.json"));
+    }
+
+    void permissionHookPassesOnYourDenyAndWords() {
+        QTemporaryDir dir;
+        alive(dir.path());
+        std::thread answerer([&] {
+            Steering s(nullptr, dir.path() + "/settings.json", dir.path() + "/steer", "vigil --steer-hook");
+            for (int i = 0; i < 100; ++i) {
+                s.refreshRequests();
+                const QVariantMap r = s.requests().value("abcd1234-0000").toMap();
+                if (!r.isEmpty()) {
+                    // The card shows the request in plain words.
+                    QCOMPARE(r.value("words").toString(), QString("Running rm -rf build"));
+                    QCOMPARE(r.value("detail").toString(), QString("rm -rf build"));
+                    QVERIFY(s.deny("abcd1234-0000", "Only delete build/tmp"));
+                    return;
+                }
+                QThread::msleep(20);
+            }
+        });
+        const QByteArray out = Steering::runPermissionHook(askInput(), dir.path(), 4000, 20);
+        answerer.join();
+        const QJsonObject decision = QJsonDocument::fromJson(out).object()
+                                         .value("hookSpecificOutput").toObject().value("decision").toObject();
+        QCOMPARE(decision.value("behavior").toString(), QString("deny"));
+        QVERIFY(decision.value("message").toString().contains("Only delete build/tmp"));
+    }
+
+    void permissionHookFallsBackToTheTerminal() {
+        QTemporaryDir dir;
+        alive(dir.path());
+        // An answer to some earlier request never counts.
+        QDir().mkpath(dir.path() + "/answer");
+        QDir().mkpath(dir.path() + "/answer");
+        write(dir.path() + "/answer/abcd1234-0000.json", R"({"request":"old","behavior":"allow"})");
+        QElapsedTimer t;
+        t.start();
+        QCOMPARE(Steering::runPermissionHook(askInput(), dir.path(), 400, 20), QByteArray());
+        QVERIFY(t.elapsed() >= 380);
+        QVERIFY(!QFile::exists(dir.path() + "/ask/abcd1234-0000.json"));
+        // And a late click does nothing.
+        Steering s(nullptr, dir.path() + "/settings.json", dir.path() + "/steer", "vigil --steer-hook");
+        QVERIFY(!s.allow("abcd1234-0000"));
     }
 
     void steeringNeverRewritesABrokenSettingsFile() {
@@ -288,6 +383,14 @@ private slots:
 
 #ifndef Q_MOC_RUN
 private:
+    static QByteArray askInput() {
+        return R"({"session_id":"abcd1234-0000","hook_event_name":"PermissionRequest","tool_name":"Bash",)"
+               R"("tool_input":{"command":"rm -rf build","description":"Delete build"}})";
+    }
+    static void alive(const QString &state) {
+        QDir().mkpath(state);
+        write(state + "/alive", QByteArray::number(QDateTime::currentMSecsSinceEpoch()));
+    }
     static QJsonObject read(const QString &path) {
         QFile f(path);
         return f.open(QIODevice::ReadOnly) ? QJsonDocument::fromJson(f.readAll()).object() : QJsonObject();

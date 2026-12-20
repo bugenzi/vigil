@@ -35,6 +35,17 @@ int main(int argc, char *argv[]) {
             fprintf(stderr, "%s\n", reason.toUtf8().constData());
         return code;
     }
+    // Run by Claude Code when it asks to run something: waits a little for
+    // your Allow or Deny on a board card, else the terminal asks.
+    if (argc > 1 && qstrcmp(argv[1], "--permission-hook") == 0) {
+        QFile in;
+        if (!in.open(stdin, QIODevice::ReadOnly))
+            return 0;
+        const QByteArray out = Steering::runPermissionHook(in.readAll(), Steering::defaultStateDir());
+        if (!out.isEmpty())
+            fprintf(stdout, "%s\n", out.constData());
+        return 0;
+    }
 
     QGuiApplication app(argc, argv);
     app.setApplicationName("vigil");
@@ -75,7 +86,11 @@ int main(int argc, char *argv[]) {
     Chats chats;
     Launcher launcher;
     Voice voice;
-    Steering steering;
+    // Demo screenshots never touch the real settings or state folder: they
+    // use settings.json and state/ inside the demo folder.
+    Steering steering(nullptr, demo.isEmpty() ? QString() : demo + "/settings.json",
+                      demo.isEmpty() ? QString() : demo + "/state/steer");
+    steering.startHeartbeat();
 
     QQmlApplicationEngine engine;
     QObject::connect(&translator, &Translator::changed, &engine, &QQmlEngine::retranslate);

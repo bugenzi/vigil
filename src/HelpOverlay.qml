@@ -31,7 +31,9 @@ Popup {
             ["Enter", qsTr("Open the whole chat")],
             ["T", qsTr("Tell it: answer, or change its course")],
             ["S", qsTr("Stop it")],
-            ["F", qsTr("Bring its terminal forward")],
+            ["A", qsTr("Allow what it asks (Needs your OK)")],
+            ["D", qsTr("Deny it. T denies and tells it what to do instead")],
+            ["F",qsTr("Bring its terminal forward")],
             ["Esc", qsTr("Leave the box, or go back to the board")],
             ["Ctrl+H", qsTr("Board, or back to the open chat")],
             ["Ctrl+N", qsTr("New chat")]

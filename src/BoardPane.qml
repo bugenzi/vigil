@@ -55,7 +55,7 @@ Rectangle {
         const dayAgo = Date.now() - 24 * 3600 * 1000;
         for (const s of sessions.sessions) {
             const view = Style.chatState(s);
-            const item = Object.assign({ view: view }, s);
+            const item = Object.assign({ view: view, request: (steering.requests || {})[s.id] || null }, s);
             if (Style.needsYou(view))
                 n.push(item);
             else if (view === "working")
@@ -86,6 +86,10 @@ Rectangle {
     Connections {
         target: chat
         function onRunningIdsChanged() { board.rebuild() }
+    }
+    Connections {
+        target: steering
+        function onRequestsChanged() { board.rebuild() }
     }
     Component.onCompleted: rebuild()
 
@@ -329,7 +333,7 @@ Rectangle {
         modal: true
         anchors.centerIn: parent
         width: Math.min(parent.width - 2 * Style.pad, Style.base * 36)
-        title: qsTr("Stop and steer terminal chats?")
+        title: qsTr("Stop, steer and answer terminal chats?")
         standardButtons: Dialog.Cancel | Dialog.Ok
         onAccepted: {
             if (steering.install())
@@ -339,7 +343,7 @@ Rectangle {
             spacing: Style.gap
             BodyText {
                 Layout.fillWidth: true
-                text: qsTr("Vigil adds one small hook to ~/.claude/settings.json. Before each step, Claude Code asks Vigil if you pressed Stop or gave a new direction. If you didn't, nothing changes.")
+                text: qsTr("Vigil adds two small hooks to ~/.claude/settings.json.\n\n•  Before each step, Claude Code asks Vigil if you pressed Stop or gave a new direction.\n•  When Claude needs your OK, you can Allow or Deny it on the board. Vigil never allows anything by itself. If you don't answer within a minute, or Vigil is closed, it asks in its terminal as usual.")
             }
             BodyText {
                 Layout.fillWidth: true

@@ -44,6 +44,8 @@ QString lastNonEmpty(const QStringList &parts) {
     return {};
 }
 
+} // namespace
+
 // "Editing app.ts", "Running: npm test", in plain words.
 QString describeStep(const QString &tool, const QJsonObject &input) {
     QString target;
@@ -78,6 +80,7 @@ QString describeStep(const QString &tool, const QJsonObject &input) {
     return target.isEmpty() ? tr("Using %1").arg(tool) : tr("Using %1 on %2").arg(tool, target);
 }
 
+namespace {
 } // namespace
 
 QString oneLine(const QString &text, int limit) {

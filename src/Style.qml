@@ -317,7 +317,8 @@ QtObject {
             return "idle";
         if ((chat.runningIds || []).indexOf(s.id) >= 0)
             return "working";
-        if (s.state === "waiting")
+        // Asking through Vigil's hook counts too, even before the log says so.
+        if (s.state === "waiting" || (steering.requests || {})[s.id])
             return "waiting";
         if (s.unread)
             return "yourturn";

@@ -1,0 +1,125 @@
+#!/usr/bin/env python3
+"""Made-up Claude Code chats, for screenshots that never show real ones.
+
+    tools/make_demo.py DIR
+    VIGIL_DEMO_DIR=DIR/claude VIGIL_SCREENSHOT=board.png build/vigil
+
+Writes DIR/claude (a fake ~/.claude: projects/ and seen.json) and DIR/work
+(the chats' folders). Ages are counted from now, so take the screenshot
+right after: two chats need you, two are working, two finished earlier.
+"""
+import json
+import os
+import shutil
+import sys
+import time
+
+root = os.path.abspath(sys.argv[1] if len(sys.argv) > 1 else "demo")
+shutil.rmtree(root, ignore_errors=True)
+claude = os.path.join(root, "claude")
+work = os.path.join(root, "work")
+now = time.time()
+
+
+def user(text, cwd):
+    return {"type": "user", "cwd": cwd, "message": {"role": "user", "content": text}}
+
+
+def said(text, stop="end_turn"):
+    return {"type": "assistant", "message": {"stop_reason": stop, "content": [{"type": "text", "text": text}]}}
+
+
+def tool(i, name, inp):
+    return {"type": "assistant", "message": {"stop_reason": "tool_use",
+            "content": [{"type": "tool_use", "id": "t%d" % i, "name": name, "input": inp}]}}
+
+
+def result(i, text="ok", error=False):
+    block = {"type": "tool_result", "tool_use_id": "t%d" % i, "content": text}
+    if error:
+        block["is_error"] = True
+    return {"type": "user", "message": {"content": [block]}}
+
+
+def edit(i, path, old, new):
+    return tool(i, "Edit", {"file_path": path, "old_string": old, "new_string": new})
+
+
+seen = {}
+
+
+def chat(project, sid, title, lines, age, read=False):
+    cwd = os.path.join(work, project)
+    os.makedirs(cwd, exist_ok=True)
+    folder = os.path.join(claude, "projects", "-demo-" + project)
+    os.makedirs(folder, exist_ok=True)
+    path = os.path.join(folder, sid + ".jsonl")
+    with open(path, "w") as f:
+        for line in [user(lines[0], cwd)] + lines[1:] + [{"type": "ai-title", "aiTitle": title}]:
+            f.write(json.dumps(line) + "\n")
+    t = now - age
+    os.utime(path, (t, t))
+    if read:
+        seen[sid] = int(t * 1000) + 1000
+
+
+shop = os.path.join(work, "shop-app")
+chat("shop-app", "11111111-aaaa-4000-8000-000000000001", "Checkout button does nothing on mobile",
+     ["The checkout button does nothing on my phone",
+      tool(1, "Read", {"file_path": shop + "/src/Checkout.tsx"}), result(1),
+      edit(2, shop + "/src/Checkout.tsx", "<Banner />\n<PayButton />", "<PayButton />\n<Banner />\n"), result(2),
+      edit(3, shop + "/src/Banner.css", "z-index: 10;", "z-index: 1;\npointer-events: none;"), result(3),
+      tool(4, "Bash", {"command": "npm test", "description": "Run the tests"}),
+      result(4, "Tests: 42 passed, 42 total"),
+      said("Fixed it. The button sat under an invisible banner on small screens, so taps never reached it. "
+           "I moved the banner below it. Want me to add a test that taps it on a phone-sized screen?")],
+     40)
+chat("api-server", "22222222-bbbb-4000-8000-000000000002", "Clean up old log files",
+     ["Free up disk space, the logs folder is huge",
+      tool(1, "Bash", {"command": "du -sh logs/*"}), result(1),
+      said("The logs folder holds 41 GB, mostly from last year."),
+      tool(2, "Bash", {"command": "rm -rf logs/2025-*"})],
+     70)
+blog = os.path.join(work, "blog")
+chat("blog", "33333333-cccc-4000-8000-000000000003", "Add a dark mode to the blog",
+     ["Add a dark mode that follows the system setting",
+      tool(1, "Read", {"file_path": blog + "/styles/theme.css"}), result(1),
+      tool(2, "Grep", {"pattern": "background-color"}), result(2),
+      edit(3, blog + "/styles/theme.css", "body { background: white; }", "@media (prefers-color-scheme: dark) {\n  body { background: #111; }\n}"), result(3),
+      edit(4, blog + "/components/Header.astro", "<header>", "<header class=\"themed\">"), result(4),
+      tool(5, "Bash", {"command": "npm run build"})],
+     4)
+vigil = os.path.join(work, "vigil")
+chat("vigil", "44444444-dddd-4000-8000-000000000004", "Write tests for the board",
+     ["Write tests for the new board",
+      tool(1, "Read", {"file_path": vigil + "/src/sessions.cpp"}), result(1),
+      tool(2, "Write", {"file_path": vigil + "/tests/board_tests.h", "content": "// tests\n"}), result(2),
+      tool(3, "Bash", {"command": "bin/test"}), result(3)],
+     8)
+chat("shop-app", "55555555-eeee-4000-8000-000000000005", "Speed up the product page",
+     ["The product page is slow",
+      edit(1, shop + "/src/Product.tsx", "<img src={full} />", "<img src={small} srcSet={sizes} />"), result(1),
+      tool(2, "Bash", {"command": "npm test"}), result(2, "2 failed, 40 passed", error=True),
+      said("Images were full size. I now serve small ones to phones. The page loads in 1.2 s instead of 4.8 s. "
+           "Two image tests fail because they expect the old size.")],
+     3 * 3600, read=True)
+chat("blog", "66666666-ffff-4000-8000-000000000006", "Fix broken links in old posts",
+     ["Some old posts have broken links",
+      said("Fixed 14 broken links across 9 posts. Two sites no longer exist, so I linked to archived copies.")],
+     7 * 3600, read=True)
+
+os.makedirs(claude, exist_ok=True)
+with open(os.path.join(claude, "seen.json"), "w") as f:
+    json.dump({"since": 0, "chats": seen}, f)
+
+# Steering is on, and the log clean-up asks through Vigil's hook, so its
+# card shows Allow and Deny.
+hook = lambda flag, t: [{"matcher": "*", "hooks": [{"type": "command", "command": "vigil " + flag, "timeout": t}]}]
+with open(os.path.join(claude, "settings.json"), "w") as f:
+    json.dump({"hooks": {"PreToolUse": hook("--steer-hook", 5),
+                         "PermissionRequest": hook("--permission-hook", 90)}}, f)
+os.makedirs(os.path.join(claude, "state", "ask"), exist_ok=True)
+with open(os.path.join(claude, "state", "ask", "22222222-bbbb-4000-8000-000000000002.json"), "w") as f:
+    json.dump({"request": "demo", "tool": "Bash", "words": "Running rm -rf logs/2025-*",
+               "detail": "rm -rf logs/2025-*", "at": int(now * 1000), "until": int((now + 48) * 1000)}, f)
+print(claude)

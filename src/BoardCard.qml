@@ -37,6 +37,11 @@ FocusScope {
     readonly property bool canTell: working || canReply
     readonly property bool canStop: working
     readonly property bool canFocusTerminal: !ownedHere && (terminal || view === "waiting")
+    // Claude asks through Vigil's hook: you can allow or deny it right here.
+    readonly property var request: item.request || null
+    readonly property bool canAnswer: view === "waiting" && !!request
+    // Seconds left before the terminal asks instead.
+    property int secondsLeft: 0
     readonly property var note: (tick, terminal ? steering.pending(item.id) : ({}))
     readonly property bool calm: Style.settings.reduceMotion
     readonly property bool big: needsYou || working
@@ -48,7 +53,7 @@ FocusScope {
 
     // Leaves the box and comes back to the card (Esc, from the window).
     function leaveBox() {
-        if (!tellBox.activeFocus)
+        if (!tellBox.activeFocus && !denyBox.activeFocus)
             return false;
         card.forceActiveFocus();
         return true;
@@ -71,7 +76,29 @@ FocusScope {
             win.toast(qsTr("Claude stops at its next step"));
         }
     }
+    function allow() {
+        if (!canAnswer)
+            return;
+        if (steering.allow(item.id))
+            win.toast(qsTr("Allowed"));
+        else
+            win.toast(qsTr("Too late. Answer it in its terminal."));
+    }
+    function deny(words) {
+        if (!canAnswer)
+            return;
+        if (steering.deny(item.id, (words || "").trim()))
+            win.toast(qsTr("Denied"));
+        else
+            win.toast(qsTr("Too late. Answer it in its terminal."));
+        denyBox.text = "";
+        card.forceActiveFocus();
+    }
     function tell() {
+        if (canAnswer) {
+            denyBox.forceActiveFocus();
+            return;
+        }
         if (working && !canSteer)
             card.askSteering();
         else if (canTell)
@@ -108,9 +135,11 @@ FocusScope {
     }
 
     Keys.onPressed: event => {
-        if (tellBox.activeFocus)
+        if (tellBox.activeFocus || denyBox.activeFocus)
             return;
         switch (event.key) {
+        case Qt.Key_A: if (!card.canAnswer) return; card.allow(); break;
+        case Qt.Key_D: if (!card.canAnswer) return; card.deny(""); break;
         case Qt.Key_Return:
         case Qt.Key_Enter: card.open(); break;
         case Qt.Key_J:
@@ -280,14 +309,74 @@ FocusScope {
                 }
             }
 
-            // Claude Code asks for permission in its own terminal, and only
-            // there can it be answered safely.
+            // Asked through Vigil's hook: what exactly it wants to run.
+            Rectangle {
+                Layout.fillWidth: true
+                visible: card.canAnswer && !!(card.request && card.request.detail)
+                implicitHeight: detailText.implicitHeight + 2 * Style.gap
+                radius: Style.radius
+                color: Style.hover
+                border.width: 1
+                border.color: Style.line
+                Text {
+                    id: detailText
+                    anchors.left: parent.left
+                    anchors.right: parent.right
+                    anchors.top: parent.top
+                    anchors.margins: Style.gap
+                    text: card.request ? (card.request.detail || "") : ""
+                    color: Style.text
+                    wrapMode: Text.WrapAnywhere
+                    maximumLineCount: 6
+                    elide: Text.ElideRight
+                    font.family: Style.codeFont
+                    font.pixelSize: Style.small
+                }
+            }
+
+            // Without the hook, Claude Code asks in its own terminal, and only
+            // there can it be answered.
             BodyText {
                 Layout.fillWidth: true
                 visible: card.view === "waiting"
                 color: Style.text
                 font.pixelSize: Style.small
-                text: qsTr("Claude is asking in its terminal. Press f to go there and allow or deny it.")
+                text: card.canAnswer
+                      ? qsTr("Answer here within %n seconds, or it asks in its terminal.", "", card.secondsLeft)
+                      : qsTr("Claude is asking in its terminal. Press f to go there and allow or deny it.")
+            }
+
+            // Deny and tell it why, or what to do instead.
+            RowLayout {
+                Layout.fillWidth: true
+                visible: card.canAnswer
+                spacing: Style.gap
+                TextField {
+                    id: denyBox
+                    Layout.fillWidth: true
+                    placeholderText: qsTr("Deny and tell it… (what to do instead)")
+                    font.family: Style.uiFont
+                    font.pixelSize: Style.base
+                    topPadding: 6
+                    bottomPadding: 6
+                    implicitHeight: Style.rowHeight
+                    background: Item {
+                        Rectangle {
+                            anchors.left: parent.left
+                            anchors.right: parent.right
+                            anchors.bottom: parent.bottom
+                            height: 1
+                            color: denyBox.activeFocus ? theme.accent : Style.line
+                        }
+                    }
+                    Keys.onReturnPressed: card.deny(text)
+                    Keys.onEnterPressed: card.deny(text)
+                }
+                QuietButton {
+                    visible: denyBox.text.length > 0
+                    text: qsTr("Deny and send")
+                    onClicked: card.deny(denyBox.text)
+                }
             }
 
             // A note left for a terminal chat, not picked up yet.
@@ -366,6 +455,22 @@ FocusScope {
                 spacing: Style.gap
                 visible: card.canStop || card.canFocusTerminal || card.canReply
                 QuietButton {
+                    visible: card.canAnswer
+                    primary: true
+                    text: qsTr("✓ Allow")
+                    ToolTip.visible: hovered
+                    ToolTip.text: qsTr("Let it run this once (a)")
+                    onClicked: card.allow()
+                }
+                QuietButton {
+                    visible: card.canAnswer
+                    danger: true
+                    text: qsTr("✕ Deny")
+                    ToolTip.visible: hovered
+                    ToolTip.text: qsTr("Say no (d)")
+                    onClicked: card.deny("")
+                }
+                QuietButton {
                     visible: card.canStop
                     danger: true
                     text: qsTr("■ Stop")
@@ -375,7 +480,7 @@ FocusScope {
                 }
                 QuietButton {
                     visible: card.canFocusTerminal
-                    primary: card.view === "waiting"
+                    primary: card.view === "waiting" && !card.canAnswer
                     text: card.view === "waiting" ? qsTr("Answer in terminal") : qsTr("Show terminal")
                     ToolTip.visible: hovered
                     ToolTip.text: card.view === "waiting" ? qsTr("Answer it there (f)") : qsTr("Bring its terminal forward (f)")
@@ -401,8 +506,12 @@ FocusScope {
                 text: {
                     if (tellBox.activeFocus)
                         return qsTr("Enter send  ·  Esc back");
+                    if (denyBox.activeFocus)
+                        return qsTr("Enter deny and send  ·  Esc back");
                     const keys = [qsTr("Enter open")];
-                    if (card.canTell)
+                    if (card.canAnswer)
+                        keys.push(qsTr("a allow"), qsTr("d deny"), qsTr("t deny and tell it"));
+                    if (card.canTell && !card.canAnswer)
                         keys.push(qsTr("t tell it"));
                     if (card.canStop)
                         keys.push(qsTr("s stop"));
@@ -445,5 +554,13 @@ FocusScope {
             stepModel.remove(stepModel.count - 1);
     }
     onItemChanged: syncSteps()
+
+    Timer {
+        interval: 1000
+        repeat: true
+        triggeredOnStart: true
+        running: card.canAnswer
+        onTriggered: card.secondsLeft = Math.max(0, Math.round(((card.request ? card.request.until : 0) - Date.now()) / 1000))
+    }
     Component.onCompleted: syncSteps()
 }

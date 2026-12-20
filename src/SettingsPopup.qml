@@ -105,7 +105,7 @@ Popup {
         }
         CheckBox {
             Layout.fillWidth: true
-            text: qsTr("Let Vigil stop and steer chats in a terminal")
+            text: qsTr("Let Vigil stop, steer and answer chats in a terminal")
             checked: steering.installed
             onToggled: {
                 checked ? steering.install() : steering.uninstall();
@@ -117,7 +117,7 @@ Popup {
             color: Style.dim
             font.pixelSize: Style.small
             text: steering.error ? steering.error
-                  : qsTr("Adds one hook to ~/.claude/settings.json (a backup is kept). Works for chats started after you turn it on. Turn it off to remove it.")
+                  : qsTr("Adds two hooks to ~/.claude/settings.json (a backup is kept): one for Stop and Tell it, one so you can Allow or Deny on the board. Unanswered requests go back to the terminal. Works for chats started after you turn it on. Turn it off to remove both.")
         }
 
         BodyText {

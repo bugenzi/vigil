@@ -1,6 +1,7 @@
 #pragma once
 
 #include <QHash>
+#include <QJsonObject>
 #include <QSet>
 #include <QString>
 #include <QStringList>
@@ -53,6 +54,9 @@ QHash<QString, Live> liveSessions(const QString &dir, bool *ok);
 // The state, given what the process (if any) says. `known` is false when
 // there are no records at all; then the guess stands.
 QString settle(const QString &guess, const Live *live, bool known);
+
+// A tool call in plain words: "Editing app.ts", "Running npm test".
+QString describeStep(const QString &tool, const QJsonObject &input);
 
 // Text squeezed onto one line and cut to `limit` characters.
 QString oneLine(const QString &text, int limit);

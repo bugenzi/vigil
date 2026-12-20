@@ -377,6 +377,7 @@ Rectangle {
         { name: "/effort", args: true, hint: qsTr("low, medium, high, xhigh, max or default") },
         { name: "/terminal", args: false, hint: qsTr("Continue this chat in the terminal") },
         { name: "/help", args: false, hint: qsTr("Show all shortcuts") },
+        { name: "/usage", args: false, hint: qsTr("How much you used Claude today and this week") },
         // These go to Claude as they are.
         { name: "/compact", args: false, pass: true, hint: qsTr("Sum up the chat so Claude has room again") }
     ]
@@ -462,6 +463,9 @@ Rectangle {
             return true;
         case "/help":
             pane.helpRequested();
+            return true;
+        case "/usage":
+            win.showUsage();
             return true;
         }
         return false;

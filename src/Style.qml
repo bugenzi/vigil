@@ -294,6 +294,16 @@ QtObject {
         onTriggered: style.now = Date.now()
     }
 
+    // Token counts, short and plain: 980, 34 k, 1.2 M.
+    function tokens(n) {
+        n = Math.round(n || 0);
+        if (n < 1000)
+            return String(n);
+        if (n < 1000000)
+            return (n < 10000 ? (n / 1000).toFixed(1).replace(/\.0$/, "") : Math.round(n / 1000)) + " k";
+        return (n < 10000000 ? (n / 1000000).toFixed(1).replace(/\.0$/, "") : Math.round(n / 1000000)) + " M";
+    }
+
     function timeAgo(ms) {
         if (!ms)
             return "";

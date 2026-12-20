@@ -81,16 +81,40 @@ def phone(path, button_top):
 seen = {}
 
 
+def with_usage(line, sid, n, at):
+    """What Claude Code writes on each reply: an id, the model, and the
+    tokens it used, so the Usage panel has something to show."""
+    line = json.loads(json.dumps(line))
+    seed = sum(map(ord, sid)) + 7 * n
+    model = "claude-haiku-4-5" if seed % 7 == 0 else "claude-sonnet-4-6" if seed % 4 == 0 else "claude-opus-5-5"
+    line["timestamp"] = time.strftime("%Y-%m-%dT%H:%M:%S.000Z", time.gmtime(at))
+    line["cwd"] = os.path.join(work, sid_project.get(sid, ""))
+    msg = line["message"]
+    msg["id"] = "msg_%s_%d" % (sid[:8], n)
+    msg["model"] = model
+    msg["usage"] = {"input_tokens": 40 + seed % 300, "output_tokens": 600 + (seed * 37) % 4200,
+                    "cache_read_input_tokens": 20000 + (seed * 131) % 60000,
+                    "cache_creation_input_tokens": 1500 + (seed * 17) % 9000}
+    return line
+
+
+sid_project = {}
+
+
 def chat(project, sid, title, lines, age, read=False):
     cwd = os.path.join(work, project)
     os.makedirs(cwd, exist_ok=True)
+    sid_project[sid] = project
     folder = os.path.join(claude, "projects", "-demo-" + project)
     os.makedirs(folder, exist_ok=True)
     path = os.path.join(folder, sid + ".jsonl")
-    with open(path, "w") as f:
-        for line in [user(lines[0], cwd)] + lines[1:] + [{"type": "ai-title", "aiTitle": title}]:
-            f.write(json.dumps(line) + "\n")
     t = now - age
+    with open(path, "w") as f:
+        body = [user(lines[0], cwd)] + lines[1:]
+        for n, line in enumerate(body + [{"type": "ai-title", "aiTitle": title}]):
+            if line.get("type") == "assistant":
+                line = with_usage(line, sid, n, t - (len(body) - n) * 40)
+            f.write(json.dumps(line) + "\n")
     os.utime(path, (t, t))
     if read:
         seen[sid] = int(t * 1000) + 1000

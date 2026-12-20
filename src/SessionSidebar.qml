@@ -569,14 +569,27 @@ Rectangle {
             }
         }
 
-        QuietButton {
+        // The footer: how much you have used, and hiding the list.
+        RowLayout {
             Layout.fillWidth: true
             Layout.margins: 6
-            text: qsTr("Hide list")
-            compact: true
-            ToolTip.visible: hovered
-            ToolTip.text: "Ctrl+B"
-            onClicked: win.setSidebar(false)
+            spacing: 6
+            QuietButton {
+                Layout.fillWidth: true
+                text: qsTr("Usage")
+                compact: true
+                ToolTip.visible: hovered
+                ToolTip.text: qsTr("How much you used Claude today and this week (/usage)")
+                onClicked: win.showUsage()
+            }
+            QuietButton {
+                Layout.fillWidth: true
+                text: qsTr("Hide list")
+                compact: true
+                ToolTip.visible: hovered
+                ToolTip.text: "Ctrl+B"
+                onClicked: win.setSidebar(false)
+            }
         }
     }
 }

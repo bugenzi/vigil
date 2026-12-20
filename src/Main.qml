@@ -68,7 +68,7 @@ ApplicationWindow {
     // don't steal their keys.
     readonly property bool typing: activeFocusItem !== null && activeFocusItem.cursorPosition !== undefined
                                    && activeFocusItem.readOnly !== true
-    readonly property bool overlayOpen: help.opened || settingsPopup.opened || imageViewer.opened || chatPane.dialogOpen
+    readonly property bool overlayOpen: help.opened || usagePanel.opened || settingsPopup.opened || imageViewer.opened || chatPane.dialogOpen
 
     // A picture, large. `list` is every picture to flip through (the open
     // chat's when left out).
@@ -142,6 +142,8 @@ ApplicationWindow {
             Qt.callLater(boardPane.focusFirst);
         // For screenshots: VIGIL_SHOW_IMAGE=<n> opens the open chat's nth
         // picture (1 is the first) in the viewer.
+        if (devOpen === "usage")
+            Qt.callLater(showUsage);
         if (devOpen === "fleet")
             Qt.callLater(() => boardPane.openFleet(folder));
         // VIGIL_OPEN=chat:<session id> opens that chat.
@@ -295,6 +297,9 @@ ApplicationWindow {
         toastBox.shown = true;
         toastTimer.restart();
     }
+
+    // How much you have used Claude Code (the Usage button, /usage).
+    function showUsage() { usagePanel.open() }
 
     function setSidebar(open) {
         Style.settings.sidebarOpen = open;
@@ -649,6 +654,10 @@ ApplicationWindow {
 
     HelpOverlay {
         id: help
+    }
+
+    UsagePanel {
+        id: usagePanel
     }
 
     ImageViewer {

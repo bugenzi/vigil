@@ -24,6 +24,17 @@ All notable changes to Vigil. Versions follow [Semantic Versioning](https://semv
 - **Alt+↑ / Alt+↓** open the chat above or below, from anywhere.
 - The open chat has a filled background and a bar, and the Board sits at
   the top as a card with a big "need you" count.
+- **Usage.** The Usage button under the chat list, or /usage, shows how
+  much you used Claude today and in the last 7 days, in big numbers:
+  tokens in and out, cache, a small bar per day, the model mix, and the
+  projects and chats that used the most. Read from your chat logs on this
+  computer, never sent anywhere. Plan limits are not shown: Claude Code
+  doesn't share them with other apps, so the panel says where to see them.
+- **A better / menu.** It lists every skill Claude can use in the chat's
+  folder (this project's, yours, Anthropic's and installed plugins'), with
+  your own commands, and matches loosely: /mkth finds
+  omarchy-make-theme. Each shows its one-line description and whose it is
+  ("yours", "this project", or the plugin's name).
 - **The board.** Vigil opens on every Claude Code chat as a card, across
   projects. Chats that need you come first, then the ones working, then the
   last 24 hours. Each card says its state in a large word with a shape

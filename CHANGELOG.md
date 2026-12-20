@@ -30,6 +30,15 @@ All notable changes to Vigil. Versions follow [Semantic Versioning](https://semv
   projects and chats that used the most. Read from your chat logs on this
   computer, never sent anywhere. Plan limits are not shown: Claude Code
   doesn't share them with other apps, so the panel says where to see them.
+- **A little colour.** Each step in a chat shows what kind it is, in a
+  calm colour from your Omarchy theme, always with a shape and a word:
+  $ Run (green), ✎ Edit (blue), ⌕ Read and Search (cyan, quieter),
+  ⇄ Agent and Message (magenta), ⊕ Web (orange), ✦ Skill. Commands show
+  the program in colour, flags dimmer, paths and strings softly tinted.
+  Ids (tasks, agents, commits) are short chips: hover for the whole id,
+  click to copy. Code in replies gets light colour for keywords, strings
+  and numbers, with comments in quiet italics. Every colour is checked
+  to read as text (WCAG AA). "Less colour" in Aa turns it all grey.
 - **A better / menu.** It lists every skill Claude can use in the chat's
   folder (this project's, yours, Anthropic's and installed plugins'), with
   your own commands, and matches loosely: /mkth finds

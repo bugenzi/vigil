@@ -58,6 +58,11 @@ public:
     // The window moved to a fresh new chat. A new chat still starting keeps
     // going on its own, and the next message starts another.
     Q_INVOKABLE void newChat();
+    // A fleet: starts one new chat per prompt in `cwd`, side by side, at
+    // most three, each through your own claude. Blank prompts are skipped.
+    // The window stays where it is; the chats show up on the board.
+    // Returns how many started.
+    Q_INVOKABLE int startMany(const QString &cwd, const QStringList &prompts);
     // These act on the open chat.
     Q_INVOKABLE void stop();
     // These act on any chat run here, open or not (from the board).

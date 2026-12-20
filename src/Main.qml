@@ -142,6 +142,8 @@ ApplicationWindow {
             Qt.callLater(boardPane.focusFirst);
         // For screenshots: VIGIL_SHOW_IMAGE=<n> opens the open chat's nth
         // picture (1 is the first) in the viewer.
+        if (devOpen === "fleet")
+            Qt.callLater(() => boardPane.openFleet(folder));
         if (devShowImage > 0)
             Qt.callLater(() => {
                 const all = transcript.allImages();
@@ -297,6 +299,15 @@ ApplicationWindow {
         sequence: "Ctrl+N"
         context: Qt.ApplicationShortcut
         onActivated: win.newChat()
+    }
+    Shortcut {
+        sequence: "Ctrl+Shift+N"
+        context: Qt.ApplicationShortcut
+        enabled: !win.overlayOpen
+        onActivated: {
+            win.showBoard();
+            boardPane.openFleet(win.folder);
+        }
     }
     Shortcut {
         sequence: "Ctrl+B"

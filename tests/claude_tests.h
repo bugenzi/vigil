@@ -629,6 +629,25 @@ private slots:
         QVERIFY(readFile(dir.path() + "/sent.txt").startsWith("first in " + id + "\nsecond in " + id + "\n"));
     }
 
+    void aFleetStartsSeveralChatsAtOnce() {
+        QTemporaryDir dir;
+        Chats chats(nullptr, fakeSlowClaude(dir));
+        QSignalSpy started(&chats, &Chats::sessionStarted);
+        QSignalSpy ids(&chats, &Chats::runningIdsChanged);
+        // Blank ones are skipped, and four is one too many.
+        QCOMPARE(chats.startMany(dir.path(), {"fix the header", " ", "write tests", "update docs", "one more"}), 3);
+        // They run on their own: the window's new chat is untouched.
+        QVERIFY(!chats.running());
+        QTRY_COMPARE(chats.runningIds().size(), 3);
+        QTest::qWait(300);
+        QCOMPARE(started.count(), 0);
+        QTRY_VERIFY(chats.runningIds().isEmpty());
+        const QByteArray sent = readFile(dir.path() + "/sent.txt");
+        for (const char *p : {"fix the header in new-", "write tests in new-", "update docs in new-"})
+            QVERIFY2(sent.contains(p), p);
+        QVERIFY(!sent.contains("one more"));
+    }
+
     void steeringStopsTheReplyAndSendsTheNewWordsFirst() {
         QTemporaryDir dir;
         const QString script = fakeSlowClaude(dir);

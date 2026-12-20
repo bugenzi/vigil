@@ -14,6 +14,15 @@ Rectangle {
     signal openRequested(string file, string cwd)
     signal newChatRequested(string cwd)
 
+    // Several chats at once in one project (see FleetDialog).
+    function openFleet(cwd) {
+        fleetDialog.start(cwd);
+    }
+    FleetDialog {
+        id: fleetDialog
+        projects: board.projects
+    }
+
     property var needs: []
     property var working: []
     property var today: []
@@ -191,6 +200,12 @@ Rectangle {
                         font.pixelSize: Style.title
                         font.letterSpacing: Style.letterSpacing
                     }
+                }
+                QuietButton {
+                    text: qsTr("+ Several chats")
+                    ToolTip.visible: hovered
+                    ToolTip.text: qsTr("Start up to 3 chats in one project at once, each with its own task (Ctrl+Shift+N)")
+                    onClicked: board.openFleet(win.folder)
                 }
                 QuietButton {
                     primary: true

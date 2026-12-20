@@ -109,6 +109,22 @@ void Chats::send(const QString &sessionId, const QString &cwd, const QString &te
     emit currentStateChanged();
 }
 
+int Chats::startMany(const QString &cwd, const QStringList &prompts) {
+    int started = 0;
+    for (const QString &prompt : prompts) {
+        if (prompt.trimmed().isEmpty() || started == 3)
+            continue;
+        // Its own key, never the window's new chat, so none of them pulls
+        // the window along when it gets its id.
+        const QString key = QStringLiteral("new:%1").arg(++m_drafts);
+        create(key)->send(QString(), cwd, prompt.trimmed());
+        ++started;
+    }
+    if (started)
+        emit currentStateChanged();
+    return started;
+}
+
 void Chats::newChat() {
     if (m_draft.isEmpty())
         return;

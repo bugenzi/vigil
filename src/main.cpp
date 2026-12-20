@@ -107,6 +107,8 @@ int main(int argc, char *argv[]) {
     // A folder passed on the command line opens its newest chat first.
     context->setContextProperty("startFolder", app.arguments().value(1));
     context->setContextProperty("devShowImage", qEnvironmentVariableIntValue("VIGIL_SHOW_IMAGE"));
+    // For screenshots: VIGIL_OPEN=fleet or map opens that view on start.
+    context->setContextProperty("devOpen", qEnvironmentVariable("VIGIL_OPEN"));
     engine.load(QUrl("qrc:/Main.qml"));
     if (engine.rootObjects().isEmpty())
         return 1;

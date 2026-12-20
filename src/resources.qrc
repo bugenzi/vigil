@@ -9,6 +9,7 @@
         <file alias="ChatPane.qml">ChatPane.qml</file>
         <file alias="ChatRow.qml">ChatRow.qml</file>
         <file alias="WhatChanged.qml">WhatChanged.qml</file>
+        <file alias="FleetDialog.qml">FleetDialog.qml</file>
         <file alias="ImageStrip.qml">ImageStrip.qml</file>
         <file alias="ImageViewer.qml">ImageViewer.qml</file>
         <file alias="DiffLine.qml">DiffLine.qml</file>

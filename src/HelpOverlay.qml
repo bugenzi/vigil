@@ -36,7 +36,8 @@ Popup {
             ["F",qsTr("Bring its terminal forward")],
             ["Esc", qsTr("Leave the box, or go back to the board")],
             ["Ctrl+H", qsTr("Board, or back to the open chat")],
-            ["Ctrl+N", qsTr("New chat")]
+            ["Ctrl+N", qsTr("New chat")],
+            ["Ctrl+Shift+N", qsTr("Several chats at once, each with its own task")]
         ] },
         { title: qsTr("Anywhere"), keys: [
             ["?", qsTr("Show or hide this help")],

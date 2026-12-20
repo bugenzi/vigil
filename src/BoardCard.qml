@@ -209,14 +209,24 @@ FocusScope {
             anchors.leftMargin: Style.pad + 8
             spacing: Style.gap
 
-            Text {
+            // The project, with the same monogram badge as in the chat list.
+            RowLayout {
                 Layout.fillWidth: true
-                text: (card.item.project || "") + "  ·  " + Style.timeAgo(card.item.updatedMs)
-                color: Style.dim
-                elide: Text.ElideRight
-                font.family: Style.uiFont
-                font.pixelSize: Style.small
-                font.letterSpacing: Style.letterSpacing + 0.4
+                spacing: Style.gap
+                ProjectBadge {
+                    size: Math.round(Style.base * 1.6)
+                    monogram: chatList.monogram(card.item.project || "")
+                    hue: chatList.hue(chatList.groupKey(card.item.cwd || "", card.item.project || ""))
+                }
+                Text {
+                    Layout.fillWidth: true
+                    text: (card.item.project || "") + "  ·  " + Style.timeAgo(card.item.updatedMs)
+                    color: Style.dim
+                    elide: Text.ElideRight
+                    font.family: Style.uiFont
+                    font.pixelSize: Style.small
+                    font.letterSpacing: Style.letterSpacing + 0.4
+                }
             }
 
             Text {

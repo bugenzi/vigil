@@ -46,6 +46,9 @@ All notable changes to Vigil. Versions follow [Semantic Versioning](https://semv
 - **Replay.** r on the map replays a chat step by step on a timeline. The
   marker moves to each file, with the step's words and pictures. Space
   plays and pauses, ←/→ step, Esc goes back to live.
+- **A calm first run.** The board says what Vigil is in two sentences, and
+  offers the terminal-chat hooks as a clear, optional choice. With no chats
+  yet, it says how to start one instead of showing an error.
 - **Several chats at once.** "+ Several chats" (Ctrl+Shift+N) starts up to
   three chats in one project, each with its own task.
 

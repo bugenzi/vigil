@@ -295,6 +295,16 @@ FocusScope {
                 }
             }
 
+            // Pictures from its latest turn (its screenshots), up to three.
+            ImageStrip {
+                Layout.fillWidth: true
+                paths: card.item.images || []
+                thumbHeight: Math.round(Style.base * 7)
+                thumbMaxWidth: Math.round(Style.base * 9)
+                showNames: false
+                onOpened: path => win.showImage(path, card.item.images)
+            }
+
             // The last steps, newest on top. A new one fades in, so you can
             // see it is moving.
             ListView {

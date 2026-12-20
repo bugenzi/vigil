@@ -24,7 +24,8 @@ class Theme : public QObject {
     // lightest surface: run (green), edit (blue), read (cyan), agent
     // (magenta), web (orange: yellow and red mixed, so it isn't "needs
     // you"), and for code keyword (magenta), string (green), number
-    // (orange). Always beside a word or a shape.
+    // (orange). A colour close to grey is replaced by a calm built-in hue.
+    // Always beside a word or a shape.
     Q_PROPERTY(QVariantMap ink READ ink NOTIFY changed)
 
 public:
@@ -46,6 +47,9 @@ public:
     // with a contrast of at least 3:1 on the theme's background. Fewer than
     // three: a calm built-in set instead.
     static QStringList readPalette(const QString &path);
+    // Close to grey (HSL saturation under 0.25): such a palette colour
+    // gives way to a calm built-in hue in `readInk`.
+    static bool greyish(const QString &color);
     static QVariantMap readInk(const QString &path);
     // `color` mixed toward white just enough to reach `ratio` on `background`.
     static QString readable(const QString &color, const QString &background, double ratio);

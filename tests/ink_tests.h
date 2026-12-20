@@ -1,6 +1,8 @@
 #pragma once
 
+#include <QColor>
 #include <QDir>
+#include <QSet>
 #include <QFile>
 #include <QTemporaryDir>
 #include <QtTest>
@@ -105,6 +107,34 @@ private slots:
                               "name:jq", "string:.ok", "name:git", "flag:-1"}));
         QCOMPARE(joined(Ink::commandTokens("ls -la  > out.txt")), QString("ls -la  > out.txt"));
         QVERIFY(Ink::command("echo \"<x>\"", {{"name", "#00ff00"}}).contains("&lt;x&gt;"));
+    }
+
+    void greyThemesStillGetCalmColour() {
+        QTemporaryDir dir;
+        QDir(dir.path()).mkpath("theme");
+        const QString path = dir.path() + "/theme/colors.toml";
+        QFile f(path);
+        QVERIFY(f.open(QIODevice::WriteOnly));
+        // A grey theme (like the one the user runs), except a real red-ish
+        // blue: that one hue is kept, the greys give way.
+        f.write("background = \"#101315\"\nred = \"#565d60\"\nyellow = \"#d9dbdc\"\ngreen = \"#9fa5a9\"\n"
+                "cyan = \"#707070\"\nblue = \"#3f7fe0\"\nmagenta = \"#aeaeae\"\n");
+        f.close();
+        QVERIFY(Theme::greyish("#9fa5a9"));
+        QVERIFY(Theme::greyish("#707070"));
+        QVERIFY(!Theme::greyish("#9ece6a"));
+        const QVariantMap ink = Theme::readInk(path);
+        for (const char *key : {"run", "edit", "read", "agent", "web", "keyword", "string", "number"}) {
+            QVERIFY2(!Theme::greyish(ink.value(key).toString()), key);
+            QVERIFY2(Theme::contrast(ink.value(key).toString(), "#191e22") >= 4.5, key);
+        }
+        // The colourful blue stays the theme's own (only lifted to read).
+        QCOMPARE(QColor(ink.value("edit").toString()).hslHue(), QColor("#3f7fe0").hslHue());
+        // Kinds still differ from each other.
+        QSet<QString> distinct;
+        for (const char *key : {"run", "edit", "read", "agent", "web"})
+            distinct.insert(ink.value(key).toString());
+        QCOMPARE(distinct.size(), 5);
     }
 
     void inkReadsThePaletteAndAlwaysReads() {

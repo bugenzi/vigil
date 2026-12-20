@@ -140,6 +140,7 @@ Rectangle {
             }
             // Words with ids in them: each id a short chip.
             Row {
+                id: idRow
                 visible: card.hasIds
                 Layout.fillWidth: true
                 clip: true
@@ -156,8 +157,12 @@ Rectangle {
                         }
                         Component {
                             id: wordPart
+                            // The last words end in "…" when the line is long.
                             Text {
                                 text: modelData.text.trim()
+                                width: Math.min(implicitWidth, Math.max(0, idRow.width - (parent ? parent.x : 0)))
+                                elide: Text.ElideRight
+                                maximumLineCount: 1
                                 color: Style.dim
                                 font.family: Style.uiFont
                                 font.pixelSize: Style.small

@@ -107,21 +107,31 @@ QString Theme::readable(const QString &color, const QString &background, double 
     return QStringLiteral("#ffffff");
 }
 
+bool Theme::greyish(const QString &color) {
+    return QColor(color).hslSaturationF() < 0.25;
+}
+
 QVariantMap Theme::readInk(const QString &path) {
     // Vigil's lightest surface (Style.raised): text that reads there reads
     // everywhere in the app.
     const QString surface = QStringLiteral("#191e22");
-    auto pick = [&](const char *key, const char *fallback) {
-        return readable(readColor(path, key, fallback), surface, 4.5);
+    // A grey theme's "green" is grey, which marks nothing. Each colour
+    // that is close to grey falls back, on its own, to a calm built-in hue,
+    // so a partly colourful theme keeps the hues it has.
+    auto own = [](const QString &color, const char *calm) {
+        return greyish(color) ? QString::fromLatin1(calm) : color;
+    };
+    auto pick = [&](const char *key, const char *calm) {
+        return readable(own(readColor(path, key, calm), calm), surface, 4.5);
     };
     const QColor yellow(readColor(path, "yellow", "#e0af68")), red(readColor(path, "red", "#f7768e"));
     const QString orange = QColor::fromRgbF((yellow.redF() + red.redF()) / 2, (yellow.greenF() + red.greenF()) / 2,
                                             (yellow.blueF() + red.blueF()) / 2).name();
-    const QString web = readable(orange, surface, 4.5);
-    return {{"run", pick("green", "#9ece6a")},   {"edit", pick("blue", "#7aa2f7")},
-            {"read", pick("cyan", "#7dcfff")},   {"agent", pick("magenta", "#bb9af7")},
-            {"web", web},                        {"keyword", pick("magenta", "#bb9af7")},
-            {"string", pick("green", "#9ece6a")}, {"number", web}};
+    const QString web = readable(own(orange, "#d4a373"), surface, 4.5);
+    return {{"run", pick("green", "#8fbc8b")},   {"edit", pick("blue", "#86a8d8")},
+            {"read", pick("cyan", "#7fbfc6")},   {"agent", pick("magenta", "#b59bd3")},
+            {"web", web},                        {"keyword", pick("magenta", "#b59bd3")},
+            {"string", pick("green", "#8fbc8b")}, {"number", web}};
 }
 
 QStringList Theme::readPalette(const QString &path) {

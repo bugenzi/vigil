@@ -38,7 +38,8 @@ All notable changes to Vigil. Versions follow [Semantic Versioning](https://semv
   Ids (tasks, agents, commits) are short chips: hover for the whole id,
   click to copy. Code in replies gets light colour for keywords, strings
   and numbers, with comments in quiet italics. Every colour is checked
-  to read as text (WCAG AA). "Less colour" in Aa turns it all grey.
+  to read as text (WCAG AA). In a grey theme, each grey palette colour
+  gives way to a calm built-in hue. "Less colour" in Aa turns it all grey.
 - **A better / menu.** It lists every skill Claude can use in the chat's
   folder (this project's, yours, Anthropic's and installed plugins'), with
   your own commands, and matches loosely: /mkth finds

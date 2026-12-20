@@ -15,7 +15,17 @@ All notable changes to Vigil. Versions follow [Semantic Versioning](https://semv
   use an opt-in Claude Code hook (Aa → Terminal chats) that hands your
   words to Claude at its next step.
 - **Answer from the card.** "Your turn" cards take your answer, or Go ahead.
-  "Needs your OK" cards bring the chat's terminal forward.
+- **Allow or Deny on the board.** With the opt-in hooks on, "Needs your OK"
+  cards show exactly what Claude wants to run, with Allow (a), Deny (d) and
+  "Deny and tell it" (t). Vigil never allows anything by itself: if you
+  don't answer within a minute, or Vigil is closed, Claude Code asks in its
+  terminal as usual. Without the hooks, the card brings the terminal forward.
+- **What changed.** Under each finished reply, and on Done and Your turn
+  cards: the files changed with lines added and removed, and whether the
+  tests passed. Click a file to see its changes. Read from the log, no
+  model call.
+- **The open chat.** Back to board, and Stop, Tell it, Allow and Deny for
+  chats running in a terminal too. Chats Vigil runs get "Tell it now".
 - **Keyboard first.** Arrows or j/k move, Enter opens, t tells it, s stops,
   f shows the terminal, Esc goes back, Ctrl+H toggles the board, Ctrl+N
   starts a chat. The focused card shows its keys.

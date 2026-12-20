@@ -18,7 +18,7 @@ Rectangle {
     visible: !!point
     z: 10
     height: Math.round(Style.small * 1.75)
-    width: Math.min(row.implicitWidth + 14, Math.max(60, (point ? point.width : 200) * 0.7))
+    width: Math.min(row.implicitWidth + 14, Math.max(60, (point ? point.width : 200) * 0.5))
     radius: height / 2
     color: waiting ? Qt.tint(Style.window, Style.tint(theme.attention, 0.25)) : Style.raised
     border.width: 2

@@ -96,6 +96,30 @@ def chat(project, sid, title, lines, age, read=False):
 
 
 shop = os.path.join(work, "shop-app")
+
+
+def tree(base, layout):
+    """Empty files laid out like a real project: {folder: [names]}."""
+    for folder, names in layout.items():
+        for name in names:
+            path = os.path.join(base, folder, name)
+            os.makedirs(os.path.dirname(path), exist_ok=True)
+            open(path, "a").close()
+
+
+tree(shop, {
+    "": ["package.json", "README.md", "tsconfig.json", "vite.config.ts"],
+    "src": ["main.tsx", "App.tsx", "Checkout.tsx", "Banner.css", "Product.tsx", "routes.ts"],
+    "src/components": ["Button.tsx", "Header.tsx", "Footer.tsx", "PriceTag.tsx", "Modal.tsx", "Spinner.tsx",
+                       "CartIcon.tsx", "Rating.tsx", "Badge.tsx", "Toast.tsx"],
+    "src/payments": ["applePay.ts", "stripe.ts", "paypal.ts", "receipt.ts", "currency.ts"],
+    "src/cart": ["cart.ts", "cartStore.ts", "discounts.ts", "shipping.ts"],
+    "src/api": ["client.ts", "products.ts", "orders.ts", "auth.ts"],
+    "tests": ["checkout.test.ts", "cart.test.ts", "payments.test.ts", "product.test.ts", "discounts.test.ts",
+              "header.test.ts"],
+    "public": ["favicon.svg", "logo.svg", "robots.txt"],
+    "docs": ["setup.md", "payments.md"],
+})
 chat("shop-app", "11111111-aaaa-4000-8000-000000000001", "Checkout button does nothing on mobile",
      ["The checkout button does nothing on my phone",
       tool(1, "Read", {"file_path": shop + "/src/Checkout.tsx"}), result(1),
@@ -146,6 +170,20 @@ chat("blog", "66666666-ffff-4000-8000-000000000006", "Fix broken links in old po
       said("Fixed 14 broken links across 9 posts. Two sites no longer exist, so I linked to archived copies.")],
      7 * 3600, read=True)
 
+# Two more chats working in shop-app at the same time, for the map.
+chat("shop-app", "77777777-aaaa-4000-8000-000000000007", "Add Apple Pay to checkout",
+     ["Add Apple Pay as a payment option at checkout",
+      tool(1, "Read", {"file_path": shop + "/src/payments/stripe.ts"}), result(1),
+      tool(2, "Write", {"file_path": shop + "/src/payments/applePay.ts",
+                        "content": "export function applePay() {\n  // ...\n}\n"}), result(2),
+      edit(3, shop + "/src/Checkout.tsx", "<PayButton />", "<PayButton />\n<ApplePayButton />")],
+     5)
+chat("shop-app", "88888888-bbbb-4000-8000-000000000008", "Free shipping over 50 euro",
+     ["Make shipping free for orders over 50 euro",
+      tool(1, "Read", {"file_path": shop + "/src/cart/shipping.ts"}), result(1),
+      tool(2, "Read", {"file_path": shop + "/tests/cart.test.ts"})],
+     6)
+
 os.makedirs(claude, exist_ok=True)
 with open(os.path.join(claude, "seen.json"), "w") as f:
     json.dump({"since": 0, "chats": seen}, f)
@@ -157,6 +195,8 @@ start = stat[stat.rindex(")") + 2:].split(" ")[19]
 os.makedirs(os.path.join(claude, "sessions"), exist_ok=True)
 for n, (sid, status) in enumerate([("33333333-cccc-4000-8000-000000000003", "busy"),
                                    ("44444444-dddd-4000-8000-000000000004", "busy"),
+                                   ("77777777-aaaa-4000-8000-000000000007", "busy"),
+                                   ("88888888-bbbb-4000-8000-000000000008", "busy"),
                                    ("22222222-bbbb-4000-8000-000000000002", "waiting")]):
     with open(os.path.join(claude, "sessions", "%d.json" % (1 + n)), "w") as f:
         json.dump({"pid": 1, "sessionId": sid, "status": status, "procStart": start}, f)

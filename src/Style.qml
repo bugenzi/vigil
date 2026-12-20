@@ -19,6 +19,8 @@ QtObject {
         property real chatSplit: 0.55
         // Less movement: no pulse on working chats, no sliding steps.
         property bool reduceMotion: false
+        // Less colour: steps, commands and code in plain greys.
+        property bool lessColour: false
         // The board's welcome was read and put away ("Got it").
         property bool welcomeDone: false
         // The chat list's width in px, dragged by hand; 0 is the default.
@@ -271,6 +273,31 @@ QtObject {
     // Card backgrounds: your own skills barely warmed, other skills bare.
     readonly property color skillBg: Qt.tint(panel, tint(skillTone, 0.04))
     readonly property color skillBgSoft: "transparent"
+
+    // A kind of step's colour (Ink.kindOf: run, edit, read, agent, web,
+    // skill), from the theme's palette and readable as text. Always beside
+    // the kind's word and shape. Plain grey with "Less colour".
+    function kindTone(kind) {
+        if (settings.lessColour)
+            return dim;
+        if (kind === "skill")
+            return skillTone;
+        const ink = theme.ink || {};
+        return ink[kind] || dim;
+    }
+    // Colours for Ink.highlight (code) and Ink.command (a shell command),
+    // as "#rrggbb" strings. Comments stay quiet; flags dimmer than words.
+    readonly property var codeColors: settings.lessColour ? ({}) : ({
+        keyword: String((theme.ink || {}).keyword || text),
+        string: String((theme.ink || {}).string || text),
+        number: String((theme.ink || {}).number || text),
+        comment: String(faint)
+    })
+    readonly property var commandColors: settings.lessColour ? ({}) : ({
+        name: String(kindTone("run")),
+        flag: String(faint),
+        string: String(Qt.tint(dim, tint((theme.ink || {}).string || dim, 0.35)))
+    })
 
     // A project's own colour, from its stable number (ChatList.hue) and the
     // theme's palette. Always beside its name and monogram, never alone.

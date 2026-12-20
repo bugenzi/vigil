@@ -9,6 +9,7 @@
         <file alias="ChatPane.qml">ChatPane.qml</file>
         <file alias="ChatRow.qml">ChatRow.qml</file>
         <file alias="ProjectBadge.qml">ProjectBadge.qml</file>
+        <file alias="IdChip.qml">IdChip.qml</file>
         <file alias="UsagePanel.qml">UsagePanel.qml</file>
         <file alias="SidebarRow.qml">SidebarRow.qml</file>
         <file alias="SidebarGroupHeader.qml">SidebarGroupHeader.qml</file>

@@ -189,7 +189,9 @@ private slots:
         s["doing"] = "Editing Checkout.tsx";
         s["recent"] = QStringList{"t1\tReading a", "t2\tReading b", "t3\tReading c",
                                   "t4\tReading d", "t5\tReading e", "t6\tEditing Checkout.tsx"};
+        s["recentTools"] = QStringList{"Read", "Read", "Read", "Read", "Grep", "Edit"};
         const QVariantMap row = rowWithId(ChatList::layout({s}, options()), "w");
+        QCOMPARE(row.value("stepKinds").toString(), QString("read,read,read,read,edit"));
         QCOMPARE(row.value("doing").toString(), QString("Editing Checkout.tsx"));
         QCOMPARE(row.value("steps").toInt(), 5);
         QCOMPARE(row.value("stepKey").toString(), QString("t6"));

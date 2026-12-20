@@ -46,7 +46,7 @@ public:
     Q_INVOKABLE static QString highlight(const QString &code, const QString &lang, const QVariantMap &colors);
     // A shell command as rich text: the program's name in `colors.name`,
     // flags in `colors.flag`, quoted strings and paths in `colors.string`,
-    // the rest plain.
+    // the rest plain. Uses <font> tags, so it works as StyledText too.
     Q_INVOKABLE static QString command(const QString &cmd, const QVariantMap &colors);
     // Same, as pieces with roles "name", "flag", "string" or "" (tests).
     static QList<Token> commandTokens(const QString &cmd);

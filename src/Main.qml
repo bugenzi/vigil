@@ -152,6 +152,15 @@ ApplicationWindow {
             if (s.file)
                 Qt.callLater(() => win.openChat(s.file, s.cwd));
         }
+        // VIGIL_OPEN=steps:<session id> opens that chat with every run of
+        // steps unfolded.
+        if (devOpen.startsWith("steps:")) {
+            const s = sessions.find(devOpen.slice(6));
+            if (s.file) {
+                Qt.callLater(() => win.openChat(s.file, s.cwd));
+                devStepsTimer.start();
+            }
+        }
         // VIGIL_OPEN=type:<session id>:<text> opens that chat and types
         // the text into its box ("/" shows the suggestions).
         if (devOpen.startsWith("type:")) {
@@ -645,6 +654,11 @@ ApplicationWindow {
         }
     }
 
+    Timer {
+        id: devStepsTimer
+        interval: 1200
+        onTriggered: chatPane.openAllRuns()
+    }
     Timer {
         id: devTypeTimer
         property string text: ""

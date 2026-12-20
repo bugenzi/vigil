@@ -1,5 +1,7 @@
 #include "chatlist.h"
 
+#include "ink.h"
+
 #include <QDateTime>
 #include <QStringList>
 #include <algorithm>
@@ -57,7 +59,7 @@ QVariantMap blankRow(const Group &g) {
             {"agentModel", QString()},  {"needCount", 0},        {"workCount", 0},
             {"chatCount", 0},           {"collapsed", false},    {"earlierCount", 0},
             {"earlierOpen", false},     {"folded", false},       {"steps", 0},
-            {"stepKey", QString()},     {"stepWords", QString()}};
+            {"stepKey", QString()},     {"stepWords", QString()}, {"stepKinds", QString()}};
 }
 
 void addChat(QVariantList &out, const Group &g, const Chat &c, bool folded, const ChatList::Options &o) {
@@ -96,6 +98,15 @@ void addChat(QVariantList &out, const Group &g, const Chat &c, bool folded, cons
         if (!recent.isEmpty())
             row["stepKey"] = recent.last().section('\t', 0, 0);
         row["stepWords"] = words.join('\n');
+        // Each step's kind, for its dot's colour, in the same order.
+        QStringList tools = s.value("recentTools").toStringList();
+        if (tools.size() > 5)
+            tools = tools.mid(tools.size() - 5);
+        QStringList kinds;
+        for (const QString &t : std::as_const(tools))
+            kinds << Ink::kindOf(t);
+        if (kinds.size() == recent.size())
+            row["stepKinds"] = kinds.join(',');
     }
     out << row;
 

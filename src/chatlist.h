@@ -50,6 +50,7 @@ public:
     //   steps, stepKey, stepWords   a working chat's last few steps: how
     //                many (at most 5), the newest one's id, and their words
     //                one per line, oldest first
+    //   stepKinds    those steps' kinds (Ink::kindOf), comma-separated
     static QVariantList layout(const QVariantList &sessions, const Options &options);
     // Same, from QML: `options` holds query (string), running and asking
     // (id lists), collapsed and openEarlier (group key lists),

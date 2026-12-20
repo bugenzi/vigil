@@ -740,6 +740,15 @@ void Transcript::consumeLine(const QByteArray &line) {
                 row.summary = in.value("url").toString();
             } else if (row.tool == "WebSearch") {
                 row.summary = in.value("query").toString();
+            } else if (row.tool == "SendMessage") {
+                // "to a3f9c2e…: the message", so the id can show as a chip.
+                row.summary = tr("to %1: %2").arg(in.value("to").toString(),
+                                                  oneLine(in.value("message").toString(), 160));
+            } else if (row.tool.startsWith("Task") && (in.contains("task_id") || in.contains("taskId"))) {
+                const QString id = in.value(in.contains("task_id") ? "task_id" : "taskId").toString();
+                const QString more = oneLine(in.value("description").toString().isEmpty()
+                                                 ? in.value("subject").toString() : in.value("description").toString(), 160);
+                row.summary = more.isEmpty() ? id : id + " · " + more;
             } else if (row.tool == "TodoWrite") {
                 row.summary = tr("Updated the to-do list");
             } else {

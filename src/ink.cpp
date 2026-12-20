@@ -413,5 +413,13 @@ QList<Ink::Token> Ink::commandTokens(const QString &cmd) {
 }
 
 QString Ink::command(const QString &cmd, const QVariantMap &colors) {
-    return html(commandTokens(cmd), colors);
+    // <font> rather than CSS, so a one-line Text in StyledText can show it
+    // and still elide.
+    QString out;
+    for (const Token &t : commandTokens(cmd)) {
+        const QString body = escape(t.text).replace('\n', QStringLiteral("<br>"));
+        const QString color = colors.value(t.role).toString();
+        out += t.role.isEmpty() || color.isEmpty() ? body : QStringLiteral("<font color=\"%1\">%2</font>").arg(color, body);
+    }
+    return out;
 }

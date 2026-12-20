@@ -212,6 +212,14 @@ Rectangle {
         function onDataChanged() { pane.foldTick++ }
         function onLoaded() { pane.openRuns = {} }
     }
+    // For screenshots: every folded run of steps open.
+    function openAllRuns() {
+        const o = {};
+        for (let i = 0; i < transcript.count; ++i)
+            if (isQuiet(i) && !isQuiet(i - 1))
+                o[i] = true;
+        openRuns = o;
+    }
     function toggleRun(start) {
         const o = Object.assign({}, openRuns);
         o[start] = !o[start];
@@ -237,32 +245,42 @@ Rectangle {
         let end = i;
         while (isQuiet(end + 1))
             end++;
-        let commands = 0, reads = 0, searches = 0, other = 0, working = false;
+        let commands = 0, reads = 0, searches = 0, agents = 0, web = 0, other = 0, working = false;
         for (let j = start; j <= end; ++j) {
             const r = transcript.get(j);
             if (!r.done)
                 working = true;
-            if (r.tool === "Bash")
+            const kind = ink.kindOf(r.tool);
+            if (kind === "run")
                 commands++;
             else if (r.tool === "Read")
                 reads++;
-            else if (r.tool === "Grep" || r.tool === "Glob")
+            else if (kind === "read")
                 searches++;
+            else if (kind === "agent")
+                agents++;
+            else if (kind === "web")
+                web++;
             else
                 other++;
         }
+        // Each part with its kind, so it shows in the kind's colour and shape.
         const parts = [];
         if (commands)
-            parts.push(qsTr("%n commands", "", commands));
+            parts.push({ kind: "run", text: qsTr("%n commands", "", commands) });
         if (reads)
-            parts.push(qsTr("read %n files", "", reads));
+            parts.push({ kind: "read", text: qsTr("read %n files", "", reads) });
         if (searches)
-            parts.push(qsTr("%n searches", "", searches));
+            parts.push({ kind: "read", text: qsTr("%n searches", "", searches) });
+        if (agents)
+            parts.push({ kind: "agent", text: qsTr("%n with helpers", "", agents) });
+        if (web)
+            parts.push({ kind: "web", text: qsTr("%n on the web", "", web) });
         if (other)
-            parts.push(qsTr("%n other steps", "", other));
+            parts.push({ kind: "other", text: qsTr("%n other steps", "", other) });
         const length = end - start + 1;
-        return { start: start, length: length, working: working,
-                 summary: qsTr("%n steps", "", length) + ": " + parts.join(" · ") };
+        return { start: start, length: length, working: working, parts: parts,
+                 summary: qsTr("%n steps", "", length) + ": " + parts.map(p => p.text).join(" · ") };
     }
 
     // A helper agent's task, from the chat list, for the header.
@@ -862,12 +880,42 @@ Rectangle {
                                 anchors.verticalCenter: parent.verticalCenter
                             }
                             Text {
-                                text: (slot.open ? "▾  " : "▸  ") + slot.run.summary
+                                text: (slot.open ? "▾  " : "▸  ") + qsTr("%n steps", "", slot.run.length) + ":"
                                 color: Style.dim
                                 font.family: Style.uiFont
                                 font.pixelSize: Style.small
                                 font.letterSpacing: Style.letterSpacing
                                 anchors.verticalCenter: parent.verticalCenter
+                            }
+                            // Each kind with its shape in its colour, then
+                            // the words.
+                            Repeater {
+                                model: slot.showHeader ? (slot.run.parts || []) : []
+                                delegate: Row {
+                                    required property var modelData
+                                    required property int index
+                                    spacing: 5
+                                    anchors.verticalCenter: parent ? parent.verticalCenter : undefined
+                                    Text {
+                                        visible: index > 0
+                                        text: "·"
+                                        color: Style.faint
+                                        font.pixelSize: Style.small
+                                    }
+                                    Text {
+                                        text: ink.glyphFor(modelData.kind)
+                                        color: Style.kindTone(modelData.kind)
+                                        font.family: Style.codeFont
+                                        font.pixelSize: Style.small
+                                    }
+                                    Text {
+                                        text: modelData.text
+                                        color: Style.dim
+                                        font.family: Style.uiFont
+                                        font.pixelSize: Style.small
+                                        font.letterSpacing: Style.letterSpacing
+                                    }
+                                }
                             }
                         }
                         MouseArea {

@@ -8,6 +8,7 @@ import QtQuick.Layouts
 //   What it does now, while it works ("Editing Checkout.tsx"), changing
 //   with a soft crossfade
 //   ◆ Needs your OK · just now        ◇ Working · 2 min ago   • • • • •
+//   (each dot in its step's kind colour: run, edit, read, …)
 //
 // Needs you: a bar in the theme's attention colour, a filled diamond and
 // the words. Working: an open diamond that breathes, and its last steps as
@@ -36,6 +37,7 @@ Rectangle {
     required property int steps
     required property string stepKey
     required property string stepWords
+    required property string stepKinds
 
     // Whether this chat's helper agents are showing (the ▾/▸ mark).
     property bool agentsOpen: false
@@ -256,8 +258,10 @@ Rectangle {
                         height: 6
                         radius: 3
                         anchors.verticalCenter: parent ? parent.verticalCenter : undefined
-                        color: Style.text
-                        opacity: 0.3 + 0.7 * (index + 1) / row.steps
+                        // Each dot in its step's kind colour (grey with
+                        // Less colour); older ones fade.
+                        color: Style.kindTone(row.stepKinds.split(",")[index] || "other")
+                        opacity: 0.35 + 0.65 * (index + 1) / row.steps
                         scale: newest ? row.popScale : 1
                     }
                 }

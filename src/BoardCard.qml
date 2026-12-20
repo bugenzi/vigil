@@ -338,16 +338,33 @@ FocusScope {
                 interactive: false
                 spacing: 2
                 model: ListModel { id: stepModel }
-                delegate: Text {
+                // Each step: its kind's shape in the kind's colour, then
+                // its words.
+                delegate: Row {
                     required property string words
+                    required property string kind
                     required property int index
                     width: ListView.view.width
-                    text: "·  " + words
-                    elide: Text.ElideRight
-                    color: index === 0 ? Style.dim : Style.faint
-                    font.family: Style.uiFont
-                    font.pixelSize: Style.small
-                    font.letterSpacing: Style.letterSpacing
+                    spacing: 8
+                    Text {
+                        id: stepGlyph
+                        width: Math.round(Style.small * 1.1)
+                        horizontalAlignment: Text.AlignHCenter
+                        text: ink.glyphFor(kind)
+                        color: Style.kindTone(kind)
+                        opacity: index === 0 ? 1 : 0.75
+                        font.family: Style.codeFont
+                        font.pixelSize: Style.small
+                    }
+                    Text {
+                        width: parent.width - stepGlyph.width - parent.spacing
+                        text: words
+                        elide: Text.ElideRight
+                        color: index === 0 ? Style.dim : Style.faint
+                        font.family: Style.uiFont
+                        font.pixelSize: Style.small
+                        font.letterSpacing: Style.letterSpacing
+                    }
                 }
                 add: Transition {
                     enabled: !card.calm
@@ -601,9 +618,10 @@ FocusScope {
     // New steps for the strip: only ones not shown yet come in, newest on
     // top, three at most. The first fill doesn't animate.
     function syncSteps() {
-        const recent = (card.item.recent || []).map(e => {
+        const tools = card.item.recentTools || [];
+        const recent = (card.item.recent || []).map((e, i) => {
             const tab = e.indexOf("\t");
-            return { key: e.slice(0, tab), words: e.slice(tab + 1) };
+            return { key: e.slice(0, tab), words: e.slice(tab + 1), kind: ink.kindOf(tools[i] || "") };
         });
         if (!card.working || recent.length === 0) {
             stepModel.clear();

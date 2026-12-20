@@ -2,8 +2,11 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Controls.Material
 import QtQuick.Layouts
+import QtQml.Models
 
-// The list of Claude Code chats, grouped by project, newest project first.
+// The list of Claude Code chats, grouped by project: projects with a chat
+// that needs you first, each under its monogram badge, old chats folded
+// into "Earlier". The layout itself comes from ChatList (C++).
 Rectangle {
     id: sidebar
     color: Style.panel
@@ -23,106 +26,141 @@ Rectangle {
         search.selectAll();
     }
 
-    // Groups the chats by project (projects ordered by their newest chat),
-    // keeping newest first inside each, and filters by the search words.
+    // The rows come from ChatList (C++): projects with a chat that needs
+    // you first, then working ones; inside, needs you, working, then
+    // newest; chats older than two days fold into "Earlier".
     function rows() {
-        const words = search.text.trim().toLowerCase().split(/\s+/).filter(w => w.length);
-        const groups = [];
-        const byProject = {};
-        for (const s of sessions.sessions) {
-            const hay = (s.title + " " + s.project).toLowerCase();
-            if (words.some(w => hay.indexOf(w) < 0))
-                continue;
-            const key = s.project || qsTr("Other");
-            if (!byProject[key]) {
-                byProject[key] = [];
-                groups.push(key);
-            }
-            byProject[key].push(s);
-        }
-        // Each chat is followed by its helper agents, indented, when it is
-        // open (see agentsShown). Every row carries the same keys, which a
-        // ListModel needs.
-        const out = [];
-        const open = [];
-        for (const g of groups)
-            for (const s of byProject[g]) {
-                const agents = s.agents || [];
-                if (agentsShown(s, agents))
-                    open.push(s.id);
-                out.push({ id: s.id, file: s.file, cwd: s.cwd, project: g, title: s.title,
-                           view: Style.chatState(s), doing: s.doing || "",
-                           updatedMs: s.updatedMs, live: s.live, depth: 0, chatId: s.id,
-                           agentCount: agents.length, agentsLive: agents.filter(a => a.live).length,
-                           finished: true, agentModel: "" });
-                if (!agentsShown(s, agents))
-                    continue;
-                for (const a of agents)
-                    out.push({ id: "agent:" + a.id, file: a.file, cwd: s.cwd, project: g, title: a.title,
-                               view: a.live ? "working" : a.finished ? "done" : "idle", doing: "",
-                               updatedMs: a.updatedMs, live: a.live, depth: 1, chatId: s.id,
-                               agentCount: 0, agentsLive: 0, finished: a.finished, agentModel: a.model });
-            }
-        openChats = open;
-        return out;
+        return chatList.rows(sessions.sessions, {
+            query: search.text,
+            running: chat.runningIds || [],
+            asking: Object.keys(steering.requests || {}),
+            collapsed: collapsed,
+            openEarlier: openEarlier,
+            agentToggles: agentToggles,
+            current: transcript.file,
+            now: Date.now()
+        });
     }
-    // Chats whose helper agents are showing, for the ▾/▸ marks.
-    property var openChats: []
 
-    // Which chats show their helper agents: the ones you opened or closed
-    // by hand, else the chat you are looking at (or one of its agents), and
-    // any chat whose agents are working right now.
-    property var agentToggles: ({})
-    function agentsShown(s, agents) {
-        if (agents.length === 0)
-            return false;
-        if (agentToggles[s.id] !== undefined)
-            return agentToggles[s.id];
-        return s.file === transcript.file || agents.some(a => a.file === transcript.file || a.live);
+    // Projects folded shut (remembered), and the ones whose "Earlier" is
+    // open (only until Vigil closes), by group key.
+    property var collapsed: {
+        try {
+            const v = JSON.parse(Style.settings.collapsedProjects);
+            return Array.isArray(v) ? v : [];
+        } catch (e) {
+            return [];
+        }
     }
+    property var openEarlier: []
+    function toggled(keys, key) {
+        return keys.indexOf(key) >= 0 ? keys.filter(k => k !== key) : keys.concat([key]);
+    }
+    function toggleGroup(key) {
+        Style.settings.collapsedProjects = JSON.stringify(toggled(collapsed, key));
+        sync();
+    }
+    function toggleEarlier(key) {
+        openEarlier = toggled(openEarlier, key);
+        sync();
+    }
+
+    // Helper agents opened or closed by hand, by chat id. Without a toggle,
+    // ChatList shows them for the open chat and for chats whose helpers work.
+    property var agentToggles: ({})
     function toggleAgents(chatId, open) {
         const t = Object.assign({}, agentToggles);
         t[chatId] = open;
         agentToggles = t;
         sync();
     }
+    function agentsOpenFor(index) {
+        return index + 1 < rowModel.count && rowModel.get(index + 1).kind === "agent";
+    }
 
     // Updates rows in place when the order is unchanged, so a live chat
     // ticking along doesn't make the list jump.
     function sync() {
         const next = rows();
-        let same = next.length === model.count;
+        let same = next.length === rowModel.count;
         for (let i = 0; same && i < next.length; ++i)
-            same = model.get(i).id === next[i].id;
+            same = rowModel.get(i).id === next[i].id;
         if (same) {
             for (let i = 0; i < next.length; ++i)
-                model.set(i, next[i]);
+                rowModel.set(i, next[i]);
             return;
         }
-        const y = list.contentY;
-        model.clear();
+        const focusId = list.currentIndex >= 0 && list.currentIndex < rowModel.count ? rowModel.get(list.currentIndex).id : "";
+        // Rows differ in height, so the list's origin moves as they are
+        // measured: keep the top at the top, else the same distance down.
+        const atTop = list.contentY <= Style.minY(list) + 1;
+        const down = list.contentY - Style.minY(list);
+        rowModel.clear();
         for (const r of next)
-            model.append(r);
-        list.contentY = y;
-        list.currentIndex = indexOfFile(transcript.file);
+            rowModel.append(r);
+        if (atTop)
+            list.positionViewAtBeginning();
+        else
+            list.contentY = Style.minY(list) + down;
+        // Keep the keyboard where it was (a folded project, say), else on
+        // the open chat.
+        let at = -1;
+        for (let i = 0; focusId && i < rowModel.count; ++i)
+            if (rowModel.get(i).id === focusId)
+                at = i;
+        list.currentIndex = at >= 0 ? at : indexOfFile(transcript.file);
     }
 
+    function isChat(i) {
+        const k = rowModel.get(i).kind;
+        return k === "chat" || k === "agent";
+    }
     function indexOfFile(file) {
-        for (let i = 0; i < model.count; ++i)
-            if (model.get(i).file === file)
+        if (!file)
+            return -1;
+        for (let i = 0; i < rowModel.count; ++i)
+            if (isChat(i) && rowModel.get(i).file === file)
                 return i;
         return -1;
     }
 
+    // Opens a chat, or folds or unfolds a project or its "Earlier".
     function openAt(i) {
-        if (i < 0 || i >= model.count)
+        if (i < 0 || i >= rowModel.count)
             return;
         list.currentIndex = i;
-        const r = model.get(i);
-        openRequested(r.file, r.cwd);
+        const r = rowModel.get(i);
+        if (r.kind === "project")
+            toggleGroup(r.group);
+        else if (r.kind === "earlier")
+            toggleEarlier(r.group);
+        else
+            openRequested(r.file, r.cwd);
+    }
+    // j/k and arrows: the next row of any kind; a chat opens as you land.
+    function moveBy(step) {
+        const i = Math.max(0, Math.min(rowModel.count - 1, list.currentIndex + step));
+        list.currentIndex = i;
+        list.positionViewAtIndex(i, ListView.Contain);
+        if (isChat(i))
+            openRequested(rowModel.get(i).file, rowModel.get(i).cwd);
+    }
+    // Alt+↑/↓, from anywhere: the chat above or below the open one,
+    // skipping projects and helpers.
+    function stepChat(step) {
+        let i = indexOfFile(transcript.file);
+        if (i < 0 || win.page !== "chat")
+            i = step > 0 ? -1 : rowModel.count;
+        for (i += step; i >= 0 && i < rowModel.count; i += step)
+            if (rowModel.get(i).kind === "chat") {
+                openAt(i);
+                list.positionViewAtIndex(i, ListView.Contain);
+                return true;
+            }
+        return false;
     }
 
-    ListModel { id: model }
+    ListModel { id: rowModel }
 
     Connections {
         target: sessions
@@ -133,11 +171,33 @@ Rectangle {
         function onRunningIdsChanged() { sidebar.sync() }
     }
     Connections {
+        target: steering
+        function onRequestsChanged() { sidebar.sync() }
+    }
+    // Chats cross the two-day line as time passes.
+    Connections {
+        target: Style
+        function onNowChanged() { sidebar.sync() }
+    }
+    Connections {
         target: transcript
         // Opening a chat may show or hide helper agents, so rebuild first.
         function onLoaded() {
             sidebar.sync();
             list.currentIndex = sidebar.indexOfFile(transcript.file);
+            Qt.callLater(sidebar.revealCurrent);
+        }
+    }
+    Connections {
+        target: win
+        function onPageChanged() { Qt.callLater(sidebar.revealCurrent) }
+    }
+    // The open chat in view, when you are looking at it.
+    function revealCurrent() {
+        const i = indexOfFile(transcript.file);
+        if (win.page === "chat" && i >= 0) {
+            list.currentIndex = i;
+            list.positionViewAtIndex(i, ListView.Contain);
         }
     }
     Component.onCompleted: sync()
@@ -204,63 +264,120 @@ Rectangle {
             onTextChanged: sidebar.sync()
             Keys.onDownPressed: list.forceActiveFocus()
             Keys.onReturnPressed: {
-                sidebar.openAt(0);
+                for (let i = 0; i < rowModel.count; ++i)
+                    if (rowModel.get(i).kind === "chat") {
+                        sidebar.openAt(i);
+                        break;
+                    }
                 list.forceActiveFocus();
             }
         }
 
-        // The board: every chat at a glance. Says how many need you, in words.
+        // The board: every chat at a glance. A card of its own at the top,
+        // saying in big words how many chats need you.
         Rectangle {
             id: boardRow
             Layout.fillWidth: true
-            Layout.topMargin: 2
-            implicitHeight: Style.rowHeight
+            Layout.leftMargin: 8
+            Layout.rightMargin: 8
+            Layout.topMargin: 6
+            Layout.bottomMargin: 4
+            implicitHeight: boardBody.implicitHeight + 2 * Style.gap + 4
             readonly property bool current: win.page === "board"
-            color: current ? Style.selected : boardMouse.containsMouse ? Style.hover : "transparent"
+            readonly property int need: sessions.needsYouCount
+            readonly property int working: sessions.workingCount + (chat.runningIds || []).length
+            radius: Style.radius
+            color: current ? Style.selected
+                   : boardHover.hovered ? Style.hover
+                   : need > 0 ? Qt.tint(Style.raised, Style.tint(theme.attention, 0.07)) : Style.raised
+            border.width: 1
+            border.color: need > 0 ? Style.tint(theme.attention, 0.5) : Style.line
             Rectangle {
-                width: 3
-                height: parent.height
-                color: theme.accent
-                visible: boardRow.current
+                width: 4
+                radius: 2
+                height: parent.height - 2 * Math.max(2, boardRow.radius)
+                anchors.verticalCenter: parent.verticalCenter
+                color: boardRow.current ? theme.accent : theme.attention
+                visible: boardRow.current || boardRow.need > 0
             }
             RowLayout {
-                anchors.fill: parent
-                anchors.leftMargin: Style.pad
+                id: boardBody
+                anchors.left: parent.left
+                anchors.right: parent.right
+                anchors.verticalCenter: parent.verticalCenter
+                anchors.leftMargin: Style.pad + 2
                 anchors.rightMargin: Style.pad
                 spacing: Style.gap
-                Text {
-                    text: qsTr("Board")
-                    color: Style.text
-                    font.family: Style.uiFont
-                    font.pixelSize: Style.base
-                    font.weight: boardRow.current ? Font.DemiBold : Font.Medium
-                    font.letterSpacing: Style.letterSpacing
+                // Four small squares: the board's cards.
+                Grid {
+                    columns: 2
+                    spacing: 3
+                    Repeater {
+                        model: 4
+                        Rectangle {
+                            width: Math.round(Style.base * 0.5)
+                            height: width
+                            radius: 1
+                            color: "transparent"
+                            border.width: 1
+                            border.color: boardRow.current ? Style.text : Style.dim
+                        }
+                    }
                 }
-                Item { Layout.fillWidth: true }
+                ColumnLayout {
+                    Layout.fillWidth: true
+                    spacing: 0
+                    Text {
+                        text: qsTr("Board")
+                        color: Style.text
+                        font.family: Style.uiFont
+                        font.pixelSize: Style.title
+                        font.weight: Font.DemiBold
+                        font.letterSpacing: Style.letterSpacing
+                    }
+                    Text {
+                        Layout.fillWidth: true
+                        elide: Text.ElideRight
+                        text: boardRow.working > 0 ? qsTr("%n working", "", boardRow.working) : qsTr("Every chat at a glance")
+                        color: Style.dim
+                        font.family: Style.uiFont
+                        font.pixelSize: Style.small
+                        font.letterSpacing: Style.letterSpacing
+                    }
+                }
+                // "◆ 3 need you", large, when any do.
                 InkMark {
-                    visible: sessions.needsYouCount > 0
+                    visible: boardRow.need > 0
                     filled: true
                     tone: theme.attention
+                    size: Math.round(Style.base * 0.6)
                 }
                 Text {
-                    text: sessions.needsYouCount > 0 ? qsTr("%n need you", "", sessions.needsYouCount)
-                          : sessions.workingCount + (chat.runningIds || []).length > 0 ? qsTr("working") : ""
-                    color: sessions.needsYouCount > 0 ? theme.attention : Style.dim
+                    visible: boardRow.need > 0
+                    text: boardRow.need
+                    color: theme.attention
+                    font.family: Style.uiFont
+                    font.pixelSize: Math.round(Style.title * 1.25)
+                    font.weight: Font.Bold
+                }
+                Text {
+                    visible: boardRow.need > 0
+                    text: qsTr("need you", "", boardRow.need)
+                    color: theme.attention
                     font.family: Style.uiFont
                     font.pixelSize: Style.small
-                    font.weight: sessions.needsYouCount > 0 ? Font.DemiBold : Font.Normal
+                    font.weight: Font.DemiBold
+                    font.letterSpacing: Style.letterSpacing
                 }
             }
-            MouseArea {
-                id: boardMouse
-                anchors.fill: parent
-                hoverEnabled: true
+            HoverHandler {
+                id: boardHover
                 cursorShape: Qt.PointingHandCursor
-                ToolTip.visible: containsMouse
-                ToolTip.delay: 500
-                ToolTip.text: qsTr("Every chat at a glance (Ctrl+H)")
-                onClicked: sidebar.boardRequested()
             }
+            TapHandler { onTapped: sidebar.boardRequested() }
+            ToolTip.visible: boardHover.hovered
+            ToolTip.delay: 500
+            ToolTip.text: qsTr("Every chat at a glance (Ctrl+H)")
         }
 
         BodyText {
@@ -274,7 +391,7 @@ Rectangle {
         BodyText {
             Layout.fillWidth: true
             Layout.margins: Style.pad
-            visible: model.count === 0 && sessions.error === ""
+            visible: rowModel.count === 0 && sessions.error === ""
             color: Style.dim
             text: search.text.trim()
                   ? qsTr("No chats match “%1”.").arg(search.text.trim())
@@ -286,13 +403,16 @@ Rectangle {
             Layout.fillWidth: true
             Layout.fillHeight: true
             clip: true
-            model: model
+            model: rowModel
             currentIndex: -1
             boundsBehavior: Flickable.StopAtBounds
             flickDeceleration: Style.flickDeceleration
             maximumFlickVelocity: Style.maxFlickVelocity
             keyNavigationEnabled: false
             highlightMoveDuration: 0
+            // The list scrolls only when you move in it (moveBy, stepChat)
+            // or open a chat, never by itself while rows are measured.
+            highlightFollowsCurrentItem: false
             // Rows hold no state of their own, so they are safe to reuse.
             reuseItems: true
             ScrollBar.vertical: Style.CalmScrollBar {}
@@ -304,173 +424,135 @@ Rectangle {
             }
 
             Keys.onPressed: event => {
+                const r = currentIndex >= 0 && currentIndex < rowModel.count ? rowModel.get(currentIndex) : null;
+                if (event.modifiers & Qt.AltModifier)
+                    return;  // Alt+↑/↓ belong to the window
                 if (event.key === Qt.Key_J || event.key === Qt.Key_Down) {
-                    sidebar.openAt(Math.min(model.count - 1, currentIndex + 1));
-                    event.accepted = true;
+                    sidebar.moveBy(1);
                 } else if (event.key === Qt.Key_K || event.key === Qt.Key_Up) {
-                    sidebar.openAt(Math.max(0, currentIndex - 1));
-                    event.accepted = true;
-                } else if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter) {
+                    sidebar.moveBy(-1);
+                } else if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter || event.key === Qt.Key_Space) {
                     sidebar.openAt(currentIndex);
-                    event.accepted = true;
+                } else if ((event.key === Qt.Key_Left || event.key === Qt.Key_H) && r) {
+                    // Fold the project you are in, landing on its header.
+                    if (r.kind === "project") {
+                        if (!r.collapsed)
+                            sidebar.toggleGroup(r.group);
+                    } else if (r.kind === "earlier" && r.earlierOpen) {
+                        sidebar.toggleEarlier(r.group);
+                    } else {
+                        for (let i = currentIndex; i >= 0; --i)
+                            if (rowModel.get(i).kind === "project") {
+                                currentIndex = i;
+                                break;
+                            }
+                    }
+                } else if ((event.key === Qt.Key_Right || event.key === Qt.Key_L) && r) {
+                    if (r.kind === "project" && r.collapsed)
+                        sidebar.toggleGroup(r.group);
+                    else if (r.kind === "earlier" && !r.earlierOpen)
+                        sidebar.toggleEarlier(r.group);
                 } else if (event.key === Qt.Key_PageDown || event.key === Qt.Key_PageUp) {
                     // Pages scroll the list; they don't open chats on the way.
                     Style.scrollBy(list, wheelArea.glide, (event.key === Qt.Key_PageDown ? 0.85 : -0.85) * list.height, true);
-                    event.accepted = true;
                 } else if (event.key === Qt.Key_Home) {
                     Style.scrollTo(list, wheelArea.glide, Style.minY(list), true);
-                    event.accepted = true;
                 } else if (event.key === Qt.Key_End) {
                     Style.scrollTo(list, wheelArea.glide, Style.maxY(list), true);
-                    event.accepted = true;
+                } else {
+                    return;
                 }
+                event.accepted = true;
             }
 
-            section.property: "project"
-            section.delegate: Item {
-                required property string section
-                width: ListView.view.width
-                height: sectionText.implicitHeight + 12
-                Text {
-                    id: sectionText
-                    anchors.left: parent.left
-                    anchors.right: parent.right
-                    anchors.bottom: parent.bottom
-                    anchors.leftMargin: Style.pad
-                    anchors.bottomMargin: 4
-                    text: parent.section
-                    elide: Text.ElideRight
-                    color: Style.dim
-                    font.family: Style.uiFont
-                    font.pixelSize: Style.small
-                    font.weight: Font.Medium
-                    font.letterSpacing: Style.letterSpacing
-                }
-            }
-
-            delegate: Rectangle {
-                id: row
-                required property int index
-                required property string title
-                required property string file
-                required property string cwd
-                required property double updatedMs
-                required property bool live
-                required property int depth
-                required property string chatId
-                required property int agentCount
-                required property int agentsLive
-                required property bool finished
-                required property string agentModel
-                required property string view
-                required property string doing
-                readonly property bool selected: win.page === "chat" && file === transcript.file
-                readonly property bool needsYou: Style.needsYou(view)
-                readonly property bool isAgent: depth > 0
-                readonly property bool agentsOpen: agentCount > 0 && sidebar.openChats.indexOf(chatId) >= 0
-
-                width: ListView.view.width
-                height: Math.max(isAgent ? Style.buttonHeight + 6 : Style.rowHeight, body.implicitHeight + 10)
-                color: selected ? Style.selected : rowMouse.containsMouse ? Style.hover : "transparent"
-                Behavior on color { ColorAnimation { duration: 120 } }
-
-                Rectangle {
-                    width: 3
-                    height: parent.height
-                    color: theme.accent
-                    visible: row.selected
-                }
-                Rectangle {
-                    anchors.fill: parent
-                    color: "transparent"
-                    border.width: 2
-                    border.color: theme.accent
-                    radius: Math.min(4, theme.radius)
-                    visible: list.activeFocus && list.currentIndex === row.index
-                }
-
-                // A thin tree line ties helper agents to their chat.
-                Rectangle {
-                    visible: row.isAgent
-                    x: Style.pad + 3
-                    width: 1
-                    height: parent.height
-                    color: Style.line
-                }
-
-                Column {
-                    id: body
-                    anchors.left: parent.left
-                    anchors.right: parent.right
-                    anchors.verticalCenter: parent.verticalCenter
-                    anchors.leftMargin: row.isAgent ? Style.pad + 14 : Style.pad
-                    anchors.rightMargin: 14
-                    spacing: 1
-
-                    Text {
-                        id: titleLine
-                        width: parent.width
-                        text: row.title
-                        color: row.isAgent && !row.selected ? Style.dim : Style.text
-                        font.family: Style.uiFont
-                        font.pixelSize: row.isAgent ? Style.small : Style.base
-                        font.weight: row.selected || row.needsYou ? Font.DemiBold : Font.Normal
-                        font.letterSpacing: Style.letterSpacing
-                        lineHeight: 1.2
-                        wrapMode: Text.Wrap
-                        maximumLineCount: row.isAgent ? 1 : 2
-                        elide: Text.ElideRight
+            // One look per kind of row; each is reused as you scroll.
+            delegate: DelegateChooser {
+                role: "kind"
+                DelegateChoice {
+                    roleValue: "project"
+                    SidebarGroupHeader {
+                        required property string group
+                        onClicked: {
+                            list.currentIndex = index;
+                            sidebar.toggleGroup(group);
+                        }
                     }
-                    // What the chat needs, as a mark and a word, then when.
-                    // A helper: working, done or stopped, and its model.
-                    Row {
-                        spacing: 6
-                        StateTag {
-                            chatState: row.view
-                            anchors.verticalCenter: parent.verticalCenter
+                }
+                DelegateChoice {
+                    roleValue: "chat"
+                    SidebarRow {
+                        agentsOpen: (sidebar.agentToggles, rowModel.count, sidebar.agentsOpenFor(index))
+                        onClicked: {
+                            sidebar.openAt(index);
+                            list.forceActiveFocus();
+                        }
+                        onAgentsToggled: open => sidebar.toggleAgents(chatId, open)
+                    }
+                }
+                DelegateChoice {
+                    roleValue: "agent"
+                    SidebarRow {
+                        onClicked: {
+                            sidebar.openAt(index);
+                            list.forceActiveFocus();
+                        }
+                    }
+                }
+                DelegateChoice {
+                    roleValue: "earlier"
+                    Item {
+                        id: fold
+                        required property int index
+                        required property string group
+                        required property int hue
+                        required property int earlierCount
+                        required property bool earlierOpen
+                        readonly property bool focused: ListView.isCurrentItem && list.activeFocus
+                        width: ListView.view.width
+                        height: Style.buttonHeight + 8
+                        Rectangle {
+                            anchors.fill: parent
+                            color: foldHover.hovered ? Style.hover : "transparent"
+                        }
+                        Rectangle {
+                            x: Style.spineX
+                            width: 2
+                            height: fold.earlierOpen ? parent.height : parent.height / 2
+                            color: Style.tint(Style.projectTone(fold.hue), 0.45)
+                        }
+                        Rectangle {
+                            anchors.fill: parent
+                            anchors.margins: 1
+                            visible: fold.focused
+                            color: "transparent"
+                            radius: Math.min(4, theme.radius)
+                            border.width: 1
+                            border.color: Style.tint(theme.accent, 0.8)
                         }
                         Text {
-                            text: row.isAgent
-                                  ? (row.view === "idle" ? qsTr("stopped") : "") + (row.agentModel ? (row.view === "idle" ? " · " : "") + row.agentModel : "")
-                                  : (Style.chatStateWord(row.view) ? "· " : "") + Style.timeAgo(row.updatedMs)
+                            x: Style.listIndent
+                            anchors.verticalCenter: parent.verticalCenter
+                            text: (fold.earlierOpen ? "▾  " : "▸  ") + qsTr("Earlier (%1)").arg(fold.earlierCount)
                             color: Style.dim
                             font.family: Style.uiFont
                             font.pixelSize: Style.small
+                            font.weight: Font.Medium
                             font.letterSpacing: Style.letterSpacing
-                            anchors.verticalCenter: parent.verticalCenter
                         }
-                    }
-                    // "▾ 3 agents": shows or hides a chat's helper agents.
-                    Text {
-                        visible: row.agentCount > 0
-                        z: 2
-                        text: (row.agentsOpen ? "▾ " : "▸ ")
-                              + (row.agentsLive > 0 ? qsTr("%n helpers working", "", row.agentsLive)
-                                                    : qsTr("%n helpers", "", row.agentCount))
-                        color: Style.dim
-                        font.family: Style.uiFont
-                        font.pixelSize: Style.small
-                        MouseArea {
-                            anchors.fill: parent
-                            anchors.margins: -6
+                        HoverHandler {
+                            id: foldHover
                             cursorShape: Qt.PointingHandCursor
-                            onClicked: sidebar.toggleAgents(row.chatId, !row.agentsOpen)
                         }
-                    }
-                }
-
-                MouseArea {
-                    id: rowMouse
-                    anchors.fill: parent
-                    hoverEnabled: true
-                    cursorShape: Qt.PointingHandCursor
-                    // Long titles show in full on hover.
-                    ToolTip.visible: containsMouse && titleLine.truncated
-                    ToolTip.delay: 500
-                    ToolTip.text: row.title
-                    onClicked: {
-                        sidebar.openAt(row.index);
-                        list.forceActiveFocus();
+                        TapHandler {
+                            onTapped: {
+                                list.currentIndex = fold.index;
+                                sidebar.toggleEarlier(fold.group);
+                            }
+                        }
+                        ToolTip.visible: foldHover.hovered
+                        ToolTip.delay: 600
+                        ToolTip.text: fold.earlierOpen ? qsTr("Hide chats older than two days")
+                                                       : qsTr("Show chats older than two days")
                     }
                 }
             }

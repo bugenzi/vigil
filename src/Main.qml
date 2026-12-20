@@ -360,6 +360,26 @@ ApplicationWindow {
             sidebar.focusSearch();
         }
     }
+    // The chat below or above the open one, from anywhere, even while
+    // typing (Alt with an arrow types nothing).
+    Shortcut {
+        sequence: "Alt+Down"
+        context: Qt.ApplicationShortcut
+        enabled: !win.overlayOpen
+        onActivated: {
+            win.setSidebar(true);
+            sidebar.stepChat(1);
+        }
+    }
+    Shortcut {
+        sequence: "Alt+Up"
+        context: Qt.ApplicationShortcut
+        enabled: !win.overlayOpen
+        onActivated: {
+            win.setSidebar(true);
+            sidebar.stepChat(-1);
+        }
+    }
     Shortcut {
         sequence: "Ctrl+L"
         context: Qt.ApplicationShortcut
@@ -439,11 +459,38 @@ ApplicationWindow {
                 onSettingsRequested: settingsPopup.open()
             }
 
+            // The chat list's edge: drag it to make the list wider or
+            // narrower (remembered); double-click for the default width.
             Rectangle {
                 Layout.fillHeight: true
                 Layout.preferredWidth: 1
-                color: Style.hairline
+                z: 10
+                color: edgeDrag.pressed || edgeDrag.containsMouse ? Style.tint(theme.accent, 0.6) : Style.hairline
                 visible: win.sidebarOpen
+                MouseArea {
+                    id: edgeDrag
+                    anchors.fill: parent
+                    anchors.leftMargin: -4
+                    anchors.rightMargin: -4
+                    hoverEnabled: true
+                    cursorShape: Qt.SplitHCursor
+                    property real startX: 0
+                    property int startWidth: 0
+                    onPressed: mouse => {
+                        startX = mapToItem(null, mouse.x, 0).x;
+                        startWidth = Style.sidebarWidth;
+                    }
+                    onPositionChanged: mouse => {
+                        if (!pressed)
+                            return;
+                        const dx = (mapToItem(null, mouse.x, 0).x - startX) * (LayoutMirroring.enabled ? -1 : 1);
+                        Style.settings.sidebarWidth = Math.max(Style.sidebarMinWidth, Math.min(Style.sidebarMaxWidth, Math.round(startWidth + dx)));
+                    }
+                    onDoubleClicked: Style.settings.sidebarWidth = 0
+                    ToolTip.visible: containsMouse && !pressed
+                    ToolTip.delay: 800
+                    ToolTip.text: qsTr("Drag to resize the chat list. Double-click for the usual width.")
+                }
             }
 
             ColumnLayout {

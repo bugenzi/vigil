@@ -21,6 +21,10 @@ QtObject {
         property bool reduceMotion: false
         // The board's welcome was read and put away ("Got it").
         property bool welcomeDone: false
+        // The chat list's width in px, dragged by hand; 0 is the default.
+        property int sidebarWidth: 0
+        // Projects folded shut in the chat list, by folder, as JSON.
+        property string collapsedProjects: "[]"
         // Bumped when the defaults change, so old saved values move once.
         property int version: 0
 
@@ -71,7 +75,19 @@ QtObject {
     readonly property int radiusSmall: Math.min(6, theme.radius)
     // How long hover and selection changes take: quick, but not a jump.
     readonly property int fast: 140
-    readonly property int sidebarWidth: Math.round(base * 15)
+    // The chat list: roomy by default, so titles get two calm lines; drag
+    // its edge to change it (remembered).
+    readonly property int sidebarDefaultWidth: Math.max(300, Math.min(360, grid(base * 21.5)))
+    readonly property int sidebarMinWidth: Math.max(240, grid(base * 16))
+    readonly property int sidebarMaxWidth: Math.max(sidebarMinWidth, grid(base * 40))
+    // In the list: each project's monogram badge, the thin line in its
+    // colour that ties its chats to it, and where the chats' words start.
+    readonly property int badgeSize: Math.round(base * 1.9)
+    readonly property int spineX: pad + Math.round(badgeSize / 2) - 1
+    readonly property int listIndent: pad + badgeSize + gap + 4
+    readonly property int sidebarWidth: settings.sidebarWidth > 0
+                                        ? Math.max(sidebarMinWidth, Math.min(sidebarMaxWidth, settings.sidebarWidth))
+                                        : sidebarDefaultWidth
 
     // Scrolling. One wheel notch moves about three lines; a touchpad moves
     // the content exactly as far as the fingers did.
@@ -255,6 +271,13 @@ QtObject {
     // Card backgrounds: your own skills barely warmed, other skills bare.
     readonly property color skillBg: Qt.tint(panel, tint(skillTone, 0.04))
     readonly property color skillBgSoft: "transparent"
+
+    // A project's own colour, from its stable number (ChatList.hue) and the
+    // theme's palette. Always beside its name and monogram, never alone.
+    function projectTone(hue) {
+        const p = theme.palette || [];
+        return p.length ? p[Math.abs(hue || 0) % p.length] : groupNeutral;
+    }
 
     // `c` with alpha `a`, for soft accent tints.
     function tint(c, a) {

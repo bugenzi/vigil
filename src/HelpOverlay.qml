@@ -46,6 +46,7 @@ Popup {
             ["Tab", qsTr("Next pane")],
             ["Ctrl+B", qsTr("Show or hide the chat list")],
             ["Ctrl+K", qsTr("Search chats")],
+            ["Alt+↑  Alt+↓", qsTr("Previous or next chat in the list")],
             ["Ctrl+L", qsTr("Write a message")],
             ["Ctrl+R", qsTr("Refresh")],
             ["Ctrl+=  Ctrl+−", qsTr("Bigger or smaller text")],
@@ -53,9 +54,13 @@ Popup {
             ["Q", qsTr("Quit")]
         ] },
         { title: qsTr("Chat list"), keys: [
-            ["J  K", qsTr("Next or previous chat")],
+            ["J  K  ↑  ↓", qsTr("Next or previous row. A chat opens as you land on it")],
+            ["Alt+↑  Alt+↓", qsTr("Previous or next chat, from anywhere")],
+            ["Enter  Space", qsTr("Open the chat, or fold or unfold a project")],
+            ["←  →", qsTr("Fold or unfold a project, or Earlier")],
             ["PgUp  PgDn", qsTr("Scroll a page")],
-            ["Home  End", qsTr("Go to the top or the end")]
+            ["Home  End", qsTr("Go to the top or the end")],
+            [qsTr("Drag edge"), qsTr("Make the list wider or narrower")]
         ] },
         { title: qsTr("Chat"), keys: [
             ["J  K", qsTr("Scroll a little")],

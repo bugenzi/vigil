@@ -112,6 +112,17 @@ os.makedirs(claude, exist_ok=True)
 with open(os.path.join(claude, "seen.json"), "w") as f:
     json.dump({"since": 0, "chats": seen}, f)
 
+# The working chats and the log clean-up run in a terminal. Their records
+# name pid 1, which is always running, so Vigil treats them as live.
+stat = open("/proc/1/stat").read()
+start = stat[stat.rindex(")") + 2:].split(" ")[19]
+os.makedirs(os.path.join(claude, "sessions"), exist_ok=True)
+for n, (sid, status) in enumerate([("33333333-cccc-4000-8000-000000000003", "busy"),
+                                   ("44444444-dddd-4000-8000-000000000004", "busy"),
+                                   ("22222222-bbbb-4000-8000-000000000002", "waiting")]):
+    with open(os.path.join(claude, "sessions", "%d.json" % (1 + n)), "w") as f:
+        json.dump({"pid": 1, "sessionId": sid, "status": status, "procStart": start}, f)
+
 # Steering is on, and the log clean-up asks through Vigil's hook, so its
 # card shows Allow and Deny.
 hook = lambda flag, t: [{"matcher": "*", "hooks": [{"type": "command", "command": "vigil " + flag, "timeout": t}]}]

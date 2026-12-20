@@ -23,6 +23,29 @@ Rectangle {
     property var drafts: ({})
     property string draftKey: transcript.sessionId
 
+    property int liveTick: 0
+    Connections {
+        target: sessions
+        function onChanged() { pane.liveTick++ }
+    }
+    readonly property var live: (liveTick, steering.requests, chat.runningIds,
+                                 pane.hasChat && !transcript.isAgent ? sessions.find(transcript.sessionId) : ({}))
+    readonly property string liveView: live && live.id ? Style.chatState(live) : ""
+    readonly property bool ownedHere: (chat.runningIds || []).indexOf(transcript.sessionId) >= 0
+    // Running in a terminal, not here: Stop and Tell it go through the hook.
+    readonly property bool inTerminal: !!(live && live.inTerminal) && !ownedHere
+    readonly property bool terminalWorking: inTerminal && liveView === "working"
+    readonly property var request: live && live.id ? (steering.requests || {})[live.id] || null : null
+    readonly property bool canAnswer: liveView === "waiting" && !!request
+    property int noteTick: 0
+    readonly property var note: (noteTick, inTerminal ? steering.pending(transcript.sessionId) : ({}))
+
+    function stopTerminal() {
+        steering.stop(transcript.sessionId);
+        noteTick++;
+        win.toast(qsTr("Claude stops at its next step"));
+    }
+
     function focusList() { list.forceActiveFocus() }
     function focusComposer() { composer.forceActiveFocus() }
     function showRow(row) { wheelArea.glide.stop(); stick = false; list.positionViewAtIndex(row, ListView.Center) }
@@ -49,6 +72,17 @@ Rectangle {
         }
         if (!win.folder) {
             win.toast(qsTr("Pick a chat first, so I know which folder to work in."));
+            return;
+        }
+        if (terminalWorking) {
+            if (!steering.installed) {
+                win.toast(qsTr("Turn on Stop and Tell it for terminal chats first (above the box)."));
+                return;
+            }
+            steering.steer(transcript.sessionId, text);
+            noteTick++;
+            composer.text = "";
+            win.toast(qsTr("Claude gets it at its next step"));
             return;
         }
         // Attached pictures and files go along as paths, which Claude opens
@@ -493,6 +527,13 @@ Rectangle {
                 spacing: Style.gap
 
                 QuietButton {
+                    compact: true
+                    text: qsTr("← Back to board")
+                    ToolTip.visible: hovered
+                    ToolTip.text: qsTr("Every chat, by what it needs from you (Esc)")
+                    onClicked: win.showBoard()
+                }
+                QuietButton {
                     visible: !win.sidebarOpen && !win.narrow
                     compact: true
                     text: qsTr("Chats")
@@ -760,6 +801,128 @@ Rectangle {
                 anchors.verticalCenter: parent.verticalCenter
                 spacing: Style.gap
 
+                // Working or asking in a terminal, not here.
+                ColumnLayout {
+                    Layout.fillWidth: true
+                    visible: pane.terminalWorking || pane.liveView === "waiting"
+                    spacing: Style.gap
+                    RowLayout {
+                        Layout.fillWidth: true
+                        spacing: Style.gap
+                        InkSpinner {
+                            visible: pane.terminalWorking
+                            Layout.preferredWidth: Style.buttonHeight
+                            running: visible && !Style.settings.reduceMotion
+                        }
+                        InkMark {
+                            visible: pane.liveView === "waiting"
+                            filled: true
+                            tone: theme.attention
+                            size: Math.round(Style.base * 0.9)
+                        }
+                        BodyText {
+                            Layout.fillWidth: true
+                            color: pane.liveView === "waiting" ? theme.attention : Style.text
+                            maximumLineCount: 2
+                            elide: Text.ElideRight
+                            text: pane.liveView === "waiting"
+                                  ? (pane.request ? qsTr("Needs your OK: %1").arg(pane.request.words)
+                                                  : qsTr("Needs your OK in its terminal"))
+                                  : qsTr("Working in its terminal: %1").arg(pane.live.doing || qsTr("thinking…"))
+                        }
+                        QuietButton {
+                            compact: true
+                            visible: pane.terminalWorking && steering.installed
+                            danger: true
+                            text: qsTr("■ Stop")
+                            ToolTip.visible: hovered
+                            ToolTip.text: qsTr("Stop at its next step")
+                            onClicked: pane.stopTerminal()
+                        }
+                        QuietButton {
+                            compact: true
+                            visible: pane.inTerminal || pane.liveView === "waiting"
+                            primary: pane.liveView === "waiting" && !pane.canAnswer
+                            text: pane.liveView === "waiting" && !pane.canAnswer ? qsTr("Answer in terminal") : qsTr("Show terminal")
+                            onClicked: if (!launcher.focusTerminal(pane.live.pid || 0))
+                                win.toast(qsTr("Couldn't find its window. In tmux, switch to it there."))
+                        }
+                    }
+                    // Exactly what it wants to run.
+                    Text {
+                        Layout.fillWidth: true
+                        visible: pane.canAnswer && !!pane.request.detail
+                        text: pane.request ? (pane.request.detail || "") : ""
+                        color: Style.text
+                        wrapMode: Text.WrapAnywhere
+                        maximumLineCount: 4
+                        elide: Text.ElideRight
+                        font.family: Style.codeFont
+                        font.pixelSize: Style.small
+                    }
+                    RowLayout {
+                        Layout.fillWidth: true
+                        visible: pane.canAnswer
+                        spacing: Style.gap
+                        QuietButton {
+                            primary: true
+                            text: qsTr("✓ Allow")
+                            onClicked: win.toast(steering.allow(transcript.sessionId) ? qsTr("Allowed") : qsTr("Too late. Answer it in its terminal."))
+                        }
+                        QuietButton {
+                            danger: true
+                            text: composer.text.trim() ? qsTr("✕ Deny and send what you wrote") : qsTr("✕ Deny")
+                            onClicked: {
+                                const ok = steering.deny(transcript.sessionId, composer.text.trim());
+                                if (ok)
+                                    composer.text = "";
+                                win.toast(ok ? qsTr("Denied") : qsTr("Too late. Answer it in its terminal."));
+                            }
+                        }
+                        Item { Layout.fillWidth: true }
+                    }
+                    // Without the hook, say what turning it on does, and offer it.
+                    RowLayout {
+                        Layout.fillWidth: true
+                        visible: pane.terminalWorking && !steering.installed
+                        spacing: Style.gap
+                        BodyText {
+                            Layout.fillWidth: true
+                            color: Style.dim
+                            font.pixelSize: Style.small
+                            text: qsTr("To stop it or tell it something from here, Vigil adds two small hooks to ~/.claude/settings.json (a backup is kept). Works for chats started after that.")
+                        }
+                        QuietButton {
+                            compact: true
+                            text: qsTr("Turn on")
+                            onClicked: if (steering.install())
+                                win.toast(qsTr("On. It works for chats you start from now."))
+                        }
+                    }
+                    // A note on its way, not picked up yet.
+                    RowLayout {
+                        Layout.fillWidth: true
+                        visible: !!pane.note.action
+                        spacing: Style.gap
+                        BodyText {
+                            Layout.fillWidth: true
+                            color: theme.attention
+                            font.pixelSize: Style.small
+                            text: pane.note.action === "stop"
+                                  ? qsTr("Stop is on its way. Claude gets it at its next step.")
+                                  : qsTr("On its way: “%1”").arg(pane.note.message || "")
+                        }
+                        QuietButton {
+                            compact: true
+                            text: qsTr("Cancel")
+                            onClicked: {
+                                steering.cancel(transcript.sessionId);
+                                pane.noteTick++;
+                            }
+                        }
+                    }
+                }
+
                 // What Claude is doing right now.
                 RowLayout {
                     Layout.fillWidth: true
@@ -805,8 +968,21 @@ Rectangle {
                     }
                     QuietButton {
                         compact: true
+                        visible: composer.text.trim().length > 0
+                        text: qsTr("Tell it now")
+                        ToolTip.visible: hovered
+                        ToolTip.text: qsTr("Stop this reply and send what you wrote right away")
+                        onClicked: {
+                            const text = composer.text.trim();
+                            composer.text = "";
+                            chat.steer(transcript.sessionId, win.folder, text);
+                            win.toast(qsTr("Changing course"));
+                        }
+                    }
+                    QuietButton {
+                        compact: true
                         danger: true
-                        text: qsTr("Stop")
+                        text: qsTr("■ Stop")
                         ToolTip.visible: hovered
                         ToolTip.text: qsTr("Stop this reply. Queued messages wait.")
                         onClicked: chat.stop()
@@ -997,6 +1173,8 @@ Rectangle {
                             // one, which sits wrong in a short box.
                             readonly property string hint: !hasChatOrFolder ? qsTr("Pick a chat first")
                                            : transcript.isAgent ? qsTr("Helpers can't take messages")
+                                           : pane.terminalWorking ? qsTr("Tell it… (it gets this at its next step)")
+                                           : pane.canAnswer ? qsTr("Why not, or what to do instead (then Deny)")
                                            : chat.running ? qsTr("Write the next message. It waits its turn.")
                                            : qsTr("Write a message to Claude")
                             Text {

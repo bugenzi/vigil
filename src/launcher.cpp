@@ -136,9 +136,13 @@ bool Launcher::focusTerminal(qint64 pid) {
     QProcess lua;
     lua.start("hyprctl", {"dispatch", QString("hl.dsp.focus({ window = \"address:%1\" })").arg(address)});
     lua.waitForFinished(2000);
-    const QString out = QString::fromUtf8(lua.readAllStandardOutput() + lua.readAllStandardError());
-    if (lua.exitCode() == 0 && !out.contains("error", Qt::CaseInsensitive))
+    // It answers "ok" when it focused the window. A window that just closed
+    // gets "warning: … window not found" with exit code 0, so check the words.
+    const QString out = QString::fromUtf8(lua.readAllStandardOutput() + lua.readAllStandardError()).trimmed();
+    if (lua.exitCode() == 0 && out == "ok")
         return true;
+    if (out.contains("not found", Qt::CaseInsensitive))
+        return false;
     QProcess classic;
     classic.start("hyprctl", {"dispatch", "focuswindow", "address:" + address});
     classic.waitForFinished(2000);

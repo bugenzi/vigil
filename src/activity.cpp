@@ -80,8 +80,134 @@ QString describeStep(const QString &tool, const QJsonObject &input) {
     return target.isEmpty() ? tr("Using %1").arg(tool) : tr("Using %1 on %2").arg(tool, target);
 }
 
+// ---- What changed --------------------------------------------------------
+
 namespace {
+QString trn(const char *text, int n) { return QCoreApplication::translate("Activity", text, nullptr, n); }
+
+QStringList linesOf(const QString &text) {
+    if (text.isEmpty())
+        return {};
+    QStringList lines = text.split('\n');
+    if (lines.last().isEmpty())
+        lines.removeLast();  // a final newline ends a line, it doesn't add one
+    return lines;
+}
 } // namespace
+
+void countLines(const QString &before, const QString &after, int *added, int *removed) {
+    const QStringList a = linesOf(before), b = linesOf(after);
+    qsizetype start = 0, endA = a.size(), endB = b.size();
+    while (start < endA && start < endB && a.at(start) == b.at(start))
+        ++start;
+    while (endA > start && endB > start && a.at(endA - 1) == b.at(endB - 1)) {
+        --endA;
+        --endB;
+    }
+    *added = int(endB - start);
+    *removed = int(endA - start);
+}
+
+Step stepFrom(const QString &tool, const QJsonObject &input) {
+    Step s;
+    s.tool = tool;
+    s.path = input.value("file_path").toString();
+    if (s.path.isEmpty())
+        s.path = input.value("notebook_path").toString();
+    if (tool == "Bash")
+        s.command = input.value("command").toString();
+    if (tool == "Edit") {
+        countLines(input.value("old_string").toString(), input.value("new_string").toString(), &s.added, &s.removed);
+    } else if (tool == "MultiEdit") {
+        for (const QJsonValue &e : input.value("edits").toArray()) {
+            int add = 0, rem = 0;
+            countLines(e.toObject().value("old_string").toString(), e.toObject().value("new_string").toString(), &add, &rem);
+            s.added += add;
+            s.removed += rem;
+        }
+    } else if (tool == "Write") {
+        s.added = int(linesOf(input.value("content").toString()).size());
+    } else if (tool == "NotebookEdit") {
+        s.added = int(linesOf(input.value("new_source").toString()).size());
+    }
+    return s;
+}
+
+bool isTestCommand(const QString &command) {
+    static const QRegularExpression test(
+        "(^|[\\s;&|(/])("
+        "(npm|yarn|pnpm|bun)( run)? test|npx (jest|vitest|playwright test|mocha)|jest|vitest|mocha|"
+        "pytest|python3? -m (pytest|unittest)|tox|nox|"
+        "cargo (test|nextest)|go test|ctest|make (test|check)|meson test|"
+        "(bundle exec )?(rspec|rake test)|phpunit|dotnet test|mvn( -\\S+)* test|gradlew? test|"
+        "mix test|swift test|deno test|zig build test|"
+        "(bin|scripts?)/(run-)?tests?\\b"
+        ")($|[\\s;&|)])");
+    return test.match(command).hasMatch();
+}
+
+QVariantMap summarize(const QList<Step> &steps) {
+    QStringList order;
+    QHash<QString, QVariantMap> files;
+    QVariantList tests;
+    int added = 0, removed = 0;
+    for (const Step &s : steps) {
+        if (edits().contains(s.tool) && !s.path.isEmpty()) {
+            if (s.done && s.isError) {
+                // A change that failed changed nothing; it only counts as tried.
+                if (files.contains(s.path))
+                    files[s.path]["failed"] = files[s.path].value("failed").toInt() + 1;
+                continue;
+            }
+            if (!files.contains(s.path)) {
+                order << s.path;
+                files.insert(s.path, {{"path", s.path}, {"name", QFileInfo(s.path).fileName()},
+                                      {"added", 0}, {"removed", 0}, {"created", s.tool == "Write"}, {"failed", 0}});
+            }
+            QVariantMap &f = files[s.path];
+            f["added"] = f.value("added").toInt() + s.added;
+            f["removed"] = f.value("removed").toInt() + s.removed;
+            added += s.added;
+            removed += s.removed;
+        } else if (s.tool == "Bash" && isTestCommand(s.command)) {
+            // "42 passed", "2 failed", "3 failing": the runner's own counts.
+            static const QRegularExpression count("(\\d+)\\s+(passed|failed|passing|failing|errors?)\\b");
+            QStringList counts;
+            QSet<QString> kinds;
+            for (auto it = count.globalMatch(s.result); it.hasNext() && counts.size() < 3;) {
+                const auto m = it.next();
+                QString kind = m.captured(2);
+                kind = kind == "passing" ? "passed" : kind == "failing" ? "failed" : kind;
+                if (kinds.contains(kind))
+                    continue;
+                kinds.insert(kind);
+                counts << m.captured(1) + " " + kind;
+            }
+            tests << QVariantMap{{"command", oneLine(s.command, 80)}, {"done", s.done},
+                                 {"passed", s.done && !s.isError}, {"counts", counts.join(", ")}};
+        }
+    }
+    QVariantList fileList;
+    for (const QString &p : order)
+        fileList << files.value(p);
+
+    QStringList words;
+    if (!order.isEmpty())
+        words << trn("Changed %n files", int(order.size())) + QString(" (+%1 −%2).").arg(added).arg(removed);
+    if (!tests.isEmpty()) {
+        // The last run is the one that counts.
+        const QVariantMap last = tests.last().toMap();
+        const QString counts = last.value("counts").toString();
+        QString line = !last.value("done").toBool() ? tr("Tests are still running")
+                       : last.value("passed").toBool() ? tr("Tests passed") : tr("Tests failed");
+        if (!counts.isEmpty() && last.value("done").toBool())
+            line += " (" + counts + ")";
+        words << line + ".";
+    } else if (!order.isEmpty()) {
+        words << tr("No tests were run.");
+    }
+    return {{"files", fileList}, {"tests", tests}, {"words", words.join(' ')}};
+}
 
 QString oneLine(const QString &text, int limit) {
     QString s = text;
@@ -204,6 +330,43 @@ Tail parse(const QByteArray &data) {
             break;
         }
         break;
+    }
+
+    // Every step since your last prompt, for "What changed".
+    QHash<QString, qsizetype> stepAt;
+    for (const QJsonObject &o : entries) {
+        if (o.value("isSidechain").toBool() || o.value("isMeta").toBool())
+            continue;
+        const QString type = o.value("type").toString();
+        const QJsonValue content = o.value("message").toObject().value("content");
+        if (type == "user") {
+            bool prompt = content.isString();
+            for (const QJsonValue &v : content.toArray()) {
+                const QJsonObject b = v.toObject();
+                const QString bt = b.value("type").toString();
+                if (bt == "text")
+                    prompt = true;
+                if (bt != "tool_result" || !stepAt.contains(b.value("tool_use_id").toString()))
+                    continue;
+                Step &s = tail.turn[stepAt.value(b.value("tool_use_id").toString())];
+                s.done = true;
+                s.isError = b.value("is_error").toBool();
+                s.result = textsOf(b.value("content")).join('\n').left(4000);
+            }
+            const QString text = textsOf(content).join(' ').trimmed();
+            if (prompt && !text.startsWith('<') && !text.contains("[Request interrupted")) {
+                tail.turn.clear();
+                stepAt.clear();
+            }
+        } else if (type == "assistant") {
+            for (const QJsonValue &v : content.toArray()) {
+                const QJsonObject b = v.toObject();
+                if (b.value("type").toString() != "tool_use")
+                    continue;
+                stepAt.insert(b.value("id").toString(), tail.turn.size());
+                tail.turn << stepFrom(b.value("name").toString(), b.value("input").toObject());
+            }
+        }
     }
     return tail;
 }

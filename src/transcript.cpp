@@ -11,6 +11,8 @@
 
 #include <algorithm>
 
+#include "activity.h"
+
 namespace {
 
 QString oneLine(QString s, int max) {
@@ -309,6 +311,35 @@ QVariantMap Transcript::usage() const {
     u["contextLimit"] = model.contains("[1m]") ? 1000000 : 200000;
     u["turns"] = int(m_turnRows.size());
     return u;
+}
+
+QVariantMap Transcript::turnChanges(int row) const {
+    if (row < 0 || row >= m_rows.size() || m_rows.at(row).kind != "assistant")
+        return {};
+    const int turn = m_rowTurn.value(row);
+    // Only Claude's last words in the turn carry the note.
+    for (int i = row + 1; i < m_rows.size() && m_rowTurn.at(i) == turn; ++i)
+        if (m_rows.at(i).kind == "assistant" || m_rows.at(i).kind == "tool")
+            return {};
+    QList<Activity::Step> steps;
+    for (int i = row; i >= 0 && m_rowTurn.at(i) == turn; --i) {
+        const Row &r = m_rows.at(i);
+        if (r.kind != "tool")
+            continue;
+        Activity::Step s;
+        s.tool = r.tool;
+        s.path = r.filePath;
+        s.command = r.command;
+        s.added = r.added;
+        s.removed = r.removed;
+        s.done = r.done;
+        s.isError = r.isError;
+        s.result = r.result;
+        steps.prepend(s);
+    }
+    if (steps.isEmpty())
+        return {};
+    return Activity::summarize(steps);
 }
 
 QVariantList Transcript::fileEdits(const QString &path) const {
@@ -640,8 +671,14 @@ void Transcript::consumeLine(const QByteArray &line) {
             } else if (row.tool == "NotebookEdit") {
                 row.newText = in.value("new_source").toString().left(4000);
             }
-            if (isFileEditTool(row.tool))
+            if (isFileEditTool(row.tool)) {
                 addTouched(row.filePath);
+                const Activity::Step step = Activity::stepFrom(row.tool, in);
+                row.added = step.added;
+                row.removed = step.removed;
+            }
+            if (row.tool == "Bash")
+                row.command = in.value("command").toString();
             if (row.tool == "TodoWrite") {
                 // TaskCreate/TaskUpdate (newer Claude Code) are not mapped: their
                 // ids only appear in free-text results, which is too fragile.

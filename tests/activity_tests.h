@@ -381,6 +381,84 @@ private slots:
         QVERIFY(!QFile::exists(notes + "/abcd1234-0000.json"));
     }
 
+    // ---- What changed ----------------------------------------------------
+
+    void linesAreCountedWithoutTheSameOnes() {
+        int add = 0, rem = 0;
+        Activity::countLines("a\nb\nc\n", "a\nB\nB2\nc\n", &add, &rem);
+        QCOMPARE(add, 2);
+        QCOMPARE(rem, 1);
+        Activity::countLines("", "one\ntwo\n", &add, &rem);
+        QCOMPARE(add, 2);
+        QCOMPARE(rem, 0);
+        Activity::countLines("same", "same", &add, &rem);
+        QCOMPARE(add + rem, 0);
+    }
+
+    void testCommandsAreRecognised() {
+        for (const char *c : {"npm test", "npm run test -- --watch=false", "cd app && pytest -q", "cargo test",
+                              "go test ./...", "bin/test", "python -m unittest", "yarn test 2>&1 | tail"})
+            QVERIFY2(Activity::isTestCommand(c), c);
+        for (const char *c : {"npm run build", "git status", "cat test.txt", "ls tests/", "echo latest"})
+            QVERIFY2(!Activity::isTestCommand(c), c);
+    }
+
+    void finishedTurnSaysWhatChanged() {
+        const Activity::Tail tail = Activity::parse(
+            prompt("old prompt") + tool("x", "Edit", R"({"file_path":"/w/old.ts","old_string":"a","new_string":"b"})")
+            + result("x") + said("Done before", "end_turn")
+            + prompt("fix the button")
+            + tool("t1", "Read", R"({"file_path":"/w/src/App.tsx"})") + result("t1")
+            + tool("t2", "Edit", R"({"file_path":"/w/src/App.tsx","old_string":"<A />\n<B />","new_string":"<B />\n<A />\n<C />"})")
+            + result("t2")
+            + tool("t3", "Write", R"({"file_path":"/w/src/new.css","content":"a\nb\nc\n"})") + result("t3")
+            + tool("t4", "Bash", R"({"command":"npm test"})")
+            + R"({"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"t4","is_error":true,"content":"Tests: 2 failed, 40 passed, 42 total"}]}})" "\n"
+            + said("Fixed, but two tests fail.", "end_turn"));
+        const QVariantMap c = Activity::summarize(tail.turn);
+        const QVariantList files = c.value("files").toList();
+        // The earlier turn's file is not in it.
+        QCOMPARE(files.size(), 2);
+        QCOMPARE(files.at(0).toMap().value("name").toString(), QString("App.tsx"));
+        QCOMPARE(files.at(0).toMap().value("added").toInt(), 3);
+        QCOMPARE(files.at(0).toMap().value("removed").toInt(), 2);
+        QVERIFY(files.at(1).toMap().value("created").toBool());
+        QCOMPARE(files.at(1).toMap().value("added").toInt(), 3);
+        const QVariantMap test = c.value("tests").toList().value(0).toMap();
+        QVERIFY(!test.value("passed").toBool());
+        QCOMPARE(test.value("counts").toString(), QString("2 failed, 40 passed"));
+        QCOMPARE(c.value("words").toString(),
+                 QString::fromUtf8("Changed 2 files (+6 −2). Tests failed (2 failed, 40 passed)."));
+    }
+
+    void readingOnlyChangesNothing() {
+        const Activity::Tail tail = Activity::parse(prompt("what is this") + tool("r", "Read", R"({"file_path":"/w/a"})")
+                                                    + result("r") + said("It is a.", "end_turn"));
+        QCOMPARE(Activity::summarize(tail.turn).value("words").toString(), QString());
+    }
+
+    void failedEditIsNotAChange() {
+        const Activity::Tail tail = Activity::parse(
+            prompt("go") + tool("e", "Edit", R"({"file_path":"/w/a","old_string":"x","new_string":"y"})")
+            + R"({"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"e","is_error":true,"content":"not found"}]}})" "\n"
+            + said("Couldn't.", "end_turn"));
+        QCOMPARE(Activity::summarize(tail.turn).value("files").toList().size(), 0);
+    }
+
+    void sessionsCarryTheChangesOfADoneChat() {
+        QTemporaryDir dir;
+        QDir(dir.path()).mkpath("projects/-w-demo");
+        write(dir.path() + "/projects/-w-demo/s1.jsonl",
+              prompt("go") + tool("e", "Edit", R"({"file_path":"/w/a","old_string":"x","new_string":"y"})")
+                  + result("e") + said("Done.", "end_turn"));
+        Sessions s(dir.path() + "/projects", nullptr, dir.path() + "/no-live-records", dir.path() + "/seen.json");
+        const QVariantMap item = s.find("s1");
+        QCOMPARE(item.value("state").toString(), QString("done"));
+        const QVariantMap changes = item.value("changes").toMap();
+        QCOMPARE(changes.value("files").toList().size(), 1);
+        QVERIFY(changes.value("words").toString().contains(QString::fromUtf8("(+1 −1)")));
+    }
+
 #ifndef Q_MOC_RUN
 private:
     static QByteArray askInput() {

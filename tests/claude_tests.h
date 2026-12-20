@@ -19,6 +19,28 @@ class ClaudeTests : public QObject {
     Q_OBJECT
 
 private slots:
+    void lastReplyOfATurnSaysWhatChanged() {
+        Transcript t;
+        const QByteArray lines[] = {
+            R"({"type":"user","message":{"role":"user","content":"Fix it"}})",
+            R"({"type":"assistant","message":{"content":[{"type":"text","text":"Looking."}]}})",
+            R"({"type":"assistant","message":{"content":[{"type":"tool_use","id":"e1","name":"Edit","input":{"file_path":"/w/a.txt","old_string":"x","new_string":"y\nz"}}]}})",
+            R"({"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"e1","content":"ok"}]}})",
+            R"({"type":"assistant","message":{"content":[{"type":"tool_use","id":"b1","name":"Bash","input":{"command":"bin/test"}}]}})",
+            R"({"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"b1","content":"12 passed"}]}})",
+            R"({"type":"assistant","message":{"content":[{"type":"text","text":"Fixed."}]}})",
+            R"({"type":"user","message":{"role":"user","content":"Thanks"}})",
+        };
+        for (const QByteArray &l : lines)
+            t.consumeLine(l);
+        // Rows: prompt, Looking., Edit, Bash, Fixed., prompt.
+        QVERIFY(t.turnChanges(1).isEmpty()); // not the last words
+        const QVariantMap c = t.turnChanges(4);
+        // ("1 file" or "1 files" depends on whether a translation is loaded.)
+        QVERIFY(c.value("words").toString().endsWith(QString::fromUtf8("(+2 −1). Tests passed (12 passed).")));
+        QCOMPARE(c.value("files").toList().value(0).toMap().value("name").toString(), QString("a.txt"));
+    }
+
     void transcriptParsesLog() {
         QTemporaryDir dir;
         const QString file = dir.path() + "/abc-123.jsonl";

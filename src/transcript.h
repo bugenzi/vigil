@@ -148,6 +148,11 @@ public:
     //   row (int, model row), timeMs, tool, reason, oldText, newText,
     //   done, isError, result
     Q_INVOKABLE QVariantList fileEdits(const QString &path) const;
+    // "What changed" (Activity::summarize) for the turn that `row` ends.
+    // Empty unless `row` is Claude's last text in its turn and the turn
+    // used a tool. While the newest turn still runs, its last text may not
+    // be final yet; the view waits for the reply to finish.
+    Q_INVOKABLE QVariantMap turnChanges(int row) const;
 
     // Parses one JSON line and appends/updates rows. Public for tests.
     void consumeLine(const QByteArray &line);
@@ -166,9 +171,10 @@ private:
     void readMore();
 
     struct Row {
-        QString kind, text, tool, summary, filePath, oldText, newText, result, uuid, toolUseId, reason;
+        QString kind, text, tool, summary, filePath, oldText, newText, result, uuid, toolUseId, reason, command;
         QDateTime time;
         bool isError = false, done = false;
+        int added = 0, removed = 0; // file tools: lines, from the full input
     };
     QList<Row> m_rows;
     QHash<QString, int> m_toolRows; // tool_use_id -> row

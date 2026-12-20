@@ -226,6 +226,8 @@ void Sessions::refresh() {
         map["inTerminal"] = live != nullptr;
         map["pid"] = live ? live->pid : 0;
         map["recent"] = info.tail.recent;
+        // What the finished turn changed, for Done and Your turn cards.
+        map["changes"] = state == "done" ? Activity::summarize(info.tail.turn) : QVariantMap();
         map["needsYou"] = state == "waiting" || unread;
         needsYou += state == "waiting" || unread;
         working += state == "working";

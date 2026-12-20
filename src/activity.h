@@ -5,12 +5,25 @@
 #include <QSet>
 #include <QString>
 #include <QStringList>
+#include <QVariantMap>
 
 // What a Claude Code chat is doing right now, read from the end of its log
 // (and, when Claude Code keeps one, the record of the process that has it
 // open). The same rules as vigil-bar's status.py, so the bar and the app
 // always agree.
 namespace Activity {
+
+// One tool call, as much as "What changed" needs.
+struct Step {
+    QString tool;      // "Edit", "Write", "Bash", …
+    QString path;      // file tools: the absolute path
+    QString command;   // Bash: the command
+    int added = 0;     // file tools: lines added and removed
+    int removed = 0;
+    bool done = false; // its result came back
+    bool isError = false;
+    QString result;    // the result text (Bash: for test counts)
+};
 
 // What the end of a log says, before the clock is taken into account.
 struct Tail {
@@ -28,6 +41,8 @@ struct Tail {
     // board's live strip. Each is "<tool_use id>\t<words>", so a step can
     // be told apart from an identical one before it.
     QStringList recent;
+    // Every tool call since your last prompt, oldest first, with results.
+    QList<Step> turn;
 };
 
 // Reads the last `bytes` of a log.
@@ -54,6 +69,21 @@ QHash<QString, Live> liveSessions(const QString &dir, bool *ok);
 // The state, given what the process (if any) says. `known` is false when
 // there are no records at all; then the guess stands.
 QString settle(const QString &guess, const Live *live, bool known);
+
+// ---- What changed in a turn ---------------------------------------------
+// A Step from a tool_use block's name and input (no result yet).
+Step stepFrom(const QString &tool, const QJsonObject &input);
+// Lines added and removed going from `before` to `after`, not counting
+// lines both start or end with.
+void countLines(const QString &before, const QString &after, int *added, int *removed);
+// True for a command that runs tests: npm test, pytest, cargo test, …
+bool isTestCommand(const QString &command);
+// A turn's steps, summed up for people:
+//   files  [{path, name, added, removed, created, failed}] in first-touch order
+//   tests  [{command, passed (bool), counts ("40 passed, 2 failed" or "")}]
+//   words  one or two plain sentences, or "" when nothing changed and no
+//          tests ran: "Changed 2 files (+5 −1). Tests passed (42 passed)."
+QVariantMap summarize(const QList<Step> &steps);
 
 // A tool call in plain words: "Editing app.ts", "Running npm test".
 QString describeStep(const QString &tool, const QJsonObject &input);

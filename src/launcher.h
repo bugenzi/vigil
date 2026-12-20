@@ -75,6 +75,14 @@ public:
     Q_INVOKABLE QVariantList skills(const QString &folder) const;
     static QVariantList skillsIn(const QString &projectClaude, const QString &homeClaude);
 
+    // How well `query` (what you typed after "/") matches a command or
+    // skill: -1 for no match, else higher is better. The name counts most:
+    // the same name, then a start ("rev" in "review"), a word start inside
+    // it ("con" in "omarchy-contribute"), anywhere in it, then its letters
+    // in order ("mkth" in "make-theme"). Three or more letters found only
+    // in the description still count, a little. Case never matters.
+    Q_INVOKABLE static int fuzzyScore(const QString &query, const QString &name, const QString &hint = {});
+
 signals:
     void errorChanged();
 

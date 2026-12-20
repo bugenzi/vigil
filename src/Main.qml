@@ -150,6 +150,17 @@ ApplicationWindow {
             if (s.file)
                 Qt.callLater(() => win.openChat(s.file, s.cwd));
         }
+        // VIGIL_OPEN=type:<session id>:<text> opens that chat and types
+        // the text into its box ("/" shows the suggestions).
+        if (devOpen.startsWith("type:")) {
+            const parts = devOpen.split(":");
+            const s = sessions.find(parts[1]);
+            if (s.file) {
+                Qt.callLater(() => win.openChat(s.file, s.cwd));
+                devTypeTimer.text = parts.slice(2).join(":");
+                devTypeTimer.start();
+            }
+        }
         // VIGIL_OPEN=map, or replay:<step>, shows the map in big view.
         // tell:<file> picks that file (relative to the project) and opens
         // the tell box, as if you pressed t on it.
@@ -627,6 +638,13 @@ ApplicationWindow {
                 onTriggered: toastBox.shown = false
             }
         }
+    }
+
+    Timer {
+        id: devTypeTimer
+        property string text: ""
+        interval: 1200
+        onTriggered: chatPane.typeForDemo(text)
     }
 
     HelpOverlay {

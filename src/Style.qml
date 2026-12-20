@@ -339,6 +339,10 @@ QtObject {
         const i = path.lastIndexOf("/");
         return i >= 0 ? path.slice(i + 1) : path;
     }
+    // A local path as a file:// address, safe for names with # or spaces.
+    function fileUrl(path) {
+        return path ? "file://" + path.split("/").map(encodeURIComponent).join("/") : "";
+    }
     // Markdown headings render far bigger than body text, which shouts and
     // breaks the reading rhythm. Turn them into bold lines of normal size,
     // leaving fenced code blocks alone.

@@ -66,6 +66,12 @@ Popup {
             ["F", qsTr("Bring its terminal forward")],
             ["Esc", qsTr("Back to the board")]
         ] },
+        { title: qsTr("Pictures"), keys: [
+            ["Click", qsTr("See a picture large")],
+            ["←  →", qsTr("Previous or next picture in the chat")],
+            ["O", qsTr("Open it in your picture viewer")],
+            ["Esc", qsTr("Close the picture")]
+        ] },
         { title: qsTr("Writing"), keys: [
             ["Enter", qsTr("Send. While Claude works, it waits in a queue.")],
             ["Shift+Enter", qsTr("New line")],

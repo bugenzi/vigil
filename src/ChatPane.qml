@@ -159,7 +159,9 @@ Rectangle {
         if (i < 0 || i >= transcript.count)
             return false;
         const r = transcript.get(i);
-        return r.kind === "tool" && !["Edit", "MultiEdit", "Write", "NotebookEdit", "Skill"].includes(r.tool);
+        // A step with a picture (a screenshot) stays in view too.
+        return r.kind === "tool" && !["Edit", "MultiEdit", "Write", "NotebookEdit", "Skill"].includes(r.tool)
+               && !(r.images && r.images.length > 0);
     }
     // The run of quiet steps row i belongs to: its first row, its length, a
     // short summary and whether a step is still going. `count` and `tick`
@@ -796,6 +798,7 @@ Rectangle {
                         result: slot.model.result || ""
                         isError: !!slot.model.isError
                         done: !!slot.model.done
+                        images: slot.model.images || []
                         changes: slot.model.kind === "assistant"
                                  ? (transcript.count, pane.foldTick, transcript.turnChanges(slot.index, !chat.running && !pane.terminalWorking))
                                  : ({})

@@ -68,7 +68,13 @@ ApplicationWindow {
     // don't steal their keys.
     readonly property bool typing: activeFocusItem !== null && activeFocusItem.cursorPosition !== undefined
                                    && activeFocusItem.readOnly !== true
-    readonly property bool overlayOpen: help.opened || settingsPopup.opened || chatPane.dialogOpen
+    readonly property bool overlayOpen: help.opened || settingsPopup.opened || imageViewer.opened || chatPane.dialogOpen
+
+    // A picture, large. `list` is every picture to flip through (the open
+    // chat's when left out).
+    function showImage(path, list) {
+        imageViewer.show(path, list || transcript.allImages());
+    }
 
     // repo.path follows win.folder through RightPane, which falls back to
     // the repository of the files Claude edited when the folder has none.
@@ -134,6 +140,14 @@ ApplicationWindow {
         // Keyboard first: the board opens with its top card in focus.
         if (page === "board")
             Qt.callLater(boardPane.focusFirst);
+        // For screenshots: VIGIL_SHOW_IMAGE=<n> opens the open chat's nth
+        // picture (1 is the first) in the viewer.
+        if (devShowImage > 0)
+            Qt.callLater(() => {
+                const all = transcript.allImages();
+                if (all.length)
+                    showImage(all[Math.min(devShowImage, all.length) - 1], all);
+            });
     }
 
     function pickStartChat() {
@@ -537,6 +551,10 @@ ApplicationWindow {
 
     HelpOverlay {
         id: help
+    }
+
+    ImageViewer {
+        id: imageViewer
     }
 
     SettingsPopup {

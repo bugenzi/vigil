@@ -200,6 +200,72 @@ private slots:
         QCOMPARE(Launcher::windowOwner(0, {100}, parentOf), qint64(0));
     }
 
+    // ---- Issue #14: a chat open in a terminal is never resumed a second time.
+
+    void vigilsOwnClaudeIsToldApartByItsParents() {
+        // Vigil (50) runs claude -p through a shim (60 -> 70). A terminal
+        // claude (300) runs under a shell (200) and a window (100).
+        const QHash<qint64, qint64> parent{{70, 60}, {60, 50}, {50, 1}, {300, 200}, {200, 100}, {100, 1}};
+        const auto parentOf = [&](qint64 p) { return parent.value(p); };
+        QVERIFY(Activity::runsUnder(70, 50, parentOf));
+        QVERIFY(Activity::runsUnder(60, 50, parentOf));
+        QVERIFY(!Activity::runsUnder(300, 50, parentOf));
+        QVERIFY(!Activity::runsUnder(0, 50, parentOf));
+        QVERIFY(!Activity::runsUnder(70, 0, parentOf));
+        // The real tree: this test runs under its own parent.
+        const qint64 self = QCoreApplication::applicationPid();
+        QCOMPARE(Activity::parentPid(self) > 0, true);
+        QVERIFY(Activity::runsUnder(self, Activity::parentPid(self), Activity::parentPid));
+        QVERIFY(!Activity::runsUnder(1, self, Activity::parentPid));
+    }
+
+    void aChatOpenInATerminalIsLiveElsewhere() {
+        QTemporaryDir dir;
+        QDir(dir.path()).mkpath("projects/-w-demo");
+        QDir(dir.path()).mkpath("sessions");
+        write(dir.path() + "/projects/-w-demo/term.jsonl",
+              QByteArray(R"({"type":"user","cwd":"/w/demo","message":{"role":"user","content":"hi"}})") + "\n");
+        write(dir.path() + "/projects/-w-demo/mine.jsonl",
+              QByteArray(R"({"type":"user","cwd":"/w/demo","message":{"role":"user","content":"hi"}})") + "\n");
+        write(dir.path() + "/projects/-w-demo/gone.jsonl",
+              QByteArray(R"({"type":"user","cwd":"/w/demo","message":{"role":"user","content":"hi"}})") + "\n");
+        // pid 1 stands in for a terminal claude: always running, never ours.
+        liveRecord(dir.path() + "/sessions/1.json", 1, "term", "idle");
+        // This test process stands in for Vigil's own claude -p.
+        const qint64 self = QCoreApplication::applicationPid();
+        liveRecord(dir.path() + QString("/sessions/%1.json").arg(self), self, "mine", "busy");
+        // A record whose process ended (wrong start time) counts for nothing.
+        liveRecord(dir.path() + "/sessions/2.json", 1, "gone", "busy", "1");
+
+        Sessions s(dir.path() + "/projects", nullptr, dir.path() + "/sessions", dir.path() + "/seen.json");
+        QVERIFY(s.openInTerminal("term"));
+        QVERIFY(s.find("term").value("inTerminal").toBool());
+        QCOMPARE(s.find("term").value("pid").toLongLong(), qint64(1));
+        QVERIFY(!s.openInTerminal("mine"));
+        QVERIFY(!s.find("mine").value("inTerminal").toBool());
+        QCOMPARE(s.find("mine").value("state").toString(), QString("working"));
+        QVERIFY(!s.openInTerminal("gone"));
+        QVERIFY(!s.openInTerminal("nobody"));
+        QVERIFY(!s.openInTerminal(""));
+
+        // Two copies of one chat (the bug's aftermath): the terminal's wins.
+        liveRecord(dir.path() + "/sessions/3.json", 1, "mine", "idle");
+        QVERIFY(s.openInTerminal("mine"));
+        bool ok = false;
+        const auto live = Activity::liveSessions(dir.path() + "/sessions", &ok,
+                                                 [self](qint64 pid) { return pid == self; });
+        QVERIFY(ok);
+        QVERIFY(!live.value("mine").ours);
+        QCOMPARE(live.value("mine").pid, qint64(1));
+        QCOMPARE(live.value("mine").status, QString("busy"));
+
+        // The terminal closes: its record goes, and the chat is free again.
+        QFile::remove(dir.path() + "/sessions/1.json");
+        QVERIFY(!s.openInTerminal("term"));
+        s.refresh();
+        QVERIFY(!s.find("term").value("inTerminal").toBool());
+    }
+
     // ---- Steering terminal chats through the PreToolUse hook.
 
     void steeringHookIsAddedAndRemovedCleanly() {
@@ -682,6 +748,20 @@ private:
     static QJsonObject read(const QString &path) {
         QFile f(path);
         return f.open(QIODevice::ReadOnly) ? QJsonDocument::fromJson(f.readAll()).object() : QJsonObject();
+    }
+    // A Claude Code process record, as in ~/.claude/sessions. `start` is
+    // the process's start time; by default the real one, so it counts.
+    static void liveRecord(const QString &path, qint64 pid, const QString &sid, const QString &status,
+                           const QString &start = {}) {
+        QString procStart = start;
+        if (procStart.isEmpty()) {
+            QFile stat(QString("/proc/%1/stat").arg(pid));
+            QVERIFY(stat.open(QIODevice::ReadOnly));
+            const QByteArray s = stat.readAll();
+            procStart = QString::fromLatin1(s.mid(s.lastIndexOf(')') + 2).split(' ').at(19));
+        }
+        write(path, QJsonDocument(QJsonObject{{"pid", pid}, {"sessionId", sid}, {"status", status},
+                                              {"procStart", procStart}}).toJson(QJsonDocument::Compact));
     }
     static void write(const QString &path, const QByteArray &data) {
         QFile f(path);

@@ -50,6 +50,8 @@ public:
     void setPlainWords(bool on);
     QString claudePath() const { return m_claude; }
     QStringList runningIds() const;
+    // Passed to every chat (see Chat::setLiveCheck).
+    void setLiveCheck(Chat::LiveCheck check);
 
     // Sends into the chat `sessionId`, or starts a new one when it is "".
     // Further messages typed into that new chat before its id is known
@@ -91,6 +93,7 @@ private:
     void applySettings(Chat *chat) const;
 
     QString m_claude, m_current;
+    Chat::LiveCheck m_liveCheck;
     // Holds the settings every chat copies.
     Chat m_settings;
     // Keyed by session id; a new chat goes by "new:N" until its id arrives.

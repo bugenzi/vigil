@@ -85,6 +85,8 @@ int main(int argc, char *argv[]) {
     Transcript transcript;
     Repo repo;
     Chats chats;
+    // Never a second copy of a chat that is open in a terminal (issue #14).
+    chats.setLiveCheck([&sessions](const QString &id) { return sessions.openInTerminal(id); });
     Launcher launcher;
     Voice voice;
     // Demo screenshots never touch the real settings or state folder: they

@@ -630,6 +630,64 @@ private slots:
         QCOMPARE(readFile(dir.path() + "/sent.txt"), QByteArray("for a in chat-a\n"));
     }
 
+    // Issue #14: every way of sending into a chat that is open in a
+    // terminal is refused, so no second copy starts; the words come back.
+    void aChatOpenInATerminalIsNeverResumed() {
+        QTemporaryDir dir;
+        const QString script = fakeSlowClaude(dir);
+        QSet<QString> inTerminal{"term"};
+        Chats chats(nullptr, script);
+        chats.setLiveCheck([&](const QString &id) { return inTerminal.contains(id); });
+        QSignalSpy failed(&chats, &Chats::sendFailed);
+
+        chats.setCurrent("term");
+        chats.send("term", dir.path(), "reply");
+        QVERIFY(!chats.running());
+        QCOMPARE(failed.count(), 1);
+        QCOMPARE(failed.first().first().toString(), QString("reply"));
+        QCOMPARE(chats.error(), Chat::openInTerminalError());
+        // Tell it now and the board's steer take the same road.
+        chats.steer("term", dir.path(), "change course");
+        QVERIFY(!chats.running());
+        QCOMPARE(failed.count(), 2);
+
+        // A chat that is not on screen keeps the words in its queue.
+        chats.setCurrent("other");
+        chats.send("term", dir.path(), "from the board");
+        QVERIFY(chats.runningIds().isEmpty());
+        chats.setCurrent("term");
+        QCOMPARE(chats.queued(), QStringList{"from the board"});
+
+        // New chats (the fleet too) are never blocked: they resume nothing.
+        QCOMPARE(chats.startMany(dir.path(), {"one"}), 1);
+
+        // Once the terminal closes, the queued words go through as usual.
+        QTRY_VERIFY(chats.runningIds().isEmpty());
+        inTerminal.clear();
+        chats.sendQueued();
+        QVERIFY(chats.running());
+        QTRY_VERIFY(!chats.running());
+        QVERIFY(readFile(dir.path() + "/sent.txt").contains("from the board in term"));
+        QVERIFY(!readFile(dir.path() + "/sent.txt").contains("reply in term"));
+    }
+
+    // A queued message waiting behind a running reply is checked again
+    // when its turn comes: a terminal may have opened the chat meanwhile.
+    void aQueuedMessageWaitsWhenATerminalOpensTheChat() {
+        QTemporaryDir dir;
+        bool inTerminal = false;
+        Chat chat(nullptr, fakeSlowClaude(dir));
+        chat.setLiveCheck([&](const QString &) { return inTerminal; });
+        QSignalSpy failed(&chat, &Chat::sendFailed);
+        chat.send("chat-a", dir.path(), "first");
+        chat.send("chat-a", dir.path(), "second");
+        QVERIFY(chat.running());
+        inTerminal = true;
+        QTRY_COMPARE(failed.count(), 1);
+        QVERIFY(!chat.running());
+        QCOMPARE(readFile(dir.path() + "/sent.txt"), QByteArray("first in chat-a\n"));
+    }
+
     void chatsKeepANewChatTogether() {
         QTemporaryDir dir;
         const QString script = fakeSlowClaude(dir);

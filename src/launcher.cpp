@@ -1,5 +1,7 @@
 #include "launcher.h"
 
+#include "activity.h"
+
 #include <QRegularExpression>
 
 #include <QClipboard>
@@ -120,14 +122,7 @@ bool Launcher::focusTerminal(qint64 pid) {
         pids.insert(p);
         addressOf.insert(p, c.value("address").toString());
     }
-    const qint64 owner = windowOwner(pid, pids, [](qint64 p) {
-        QFile stat(QString("/proc/%1/stat").arg(p));
-        if (!stat.open(QIODevice::ReadOnly))
-            return qint64(0);
-        const QByteArray s = stat.readAll();
-        const QList<QByteArray> fields = s.mid(s.lastIndexOf(')') + 2).split(' ');
-        return fields.size() > 1 ? fields.at(1).toLongLong() : qint64(0);
-    });
+    const qint64 owner = windowOwner(pid, pids, Activity::parentPid);
     if (!owner)
         return false;
     const QString address = addressOf.value(owner);

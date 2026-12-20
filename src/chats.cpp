@@ -38,6 +38,12 @@ QStringList Chats::runningIds() const {
     return ids;
 }
 
+void Chats::setLiveCheck(Chat::LiveCheck check) {
+    m_liveCheck = std::move(check);
+    for (Chat *chat : std::as_const(m_chats))
+        chat->setLiveCheck(m_liveCheck);
+}
+
 void Chats::setPermissionMode(const QString &mode) { m_settings.setPermissionMode(mode); }
 void Chats::setModel(const QString &model) { m_settings.setModel(model); }
 void Chats::setEffort(const QString &effort) { m_settings.setEffort(effort); }
@@ -53,6 +59,7 @@ void Chats::applySettings(Chat *chat) const {
 Chat *Chats::create(const QString &key) {
     auto *chat = new Chat(this, m_claude);
     applySettings(chat);
+    chat->setLiveCheck(m_liveCheck);
     m_chats.insert(key, chat);
     const auto isOpen = [this, chat] { return chat == open(); };
     const auto changed = [this, isOpen] {

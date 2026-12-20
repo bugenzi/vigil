@@ -33,7 +33,8 @@ class Sessions : public QObject {
     //   waitingFor  what a waiting terminal chat waits on, when it says
     //   unread      Claude finished after you last looked at the chat
     //   needsYou    waiting, or unread: it's your turn
-    //   inTerminal  a claude process (a terminal) still has the chat open
+    //   inTerminal  a claude process Vigil didn't start (a terminal, usually)
+    //               still has the chat open, so Vigil must not resume it
     //   pid         that process, or 0
     //   recent      the last few steps, oldest first, "<id>\t<words>"
     Q_PROPERTY(QVariantList sessions READ sessions NOTIFY changed)
@@ -58,6 +59,12 @@ public:
     Q_INVOKABLE void markSeen(const QString &id);
     // Returns the map for one id, or an empty map.
     Q_INVOKABLE QVariantMap find(const QString &id) const;
+    // Read fresh, not from the last refresh: true while a claude process
+    // that Vigil didn't start has the chat open. Then Vigil never runs
+    // `claude --resume` on it, which would start a second copy.
+    Q_INVOKABLE bool openInTerminal(const QString &id) const;
+    // True for a pid Vigil started itself: it runs under Vigil's process.
+    bool isOurs(qint64 pid) const;
     // A chat's helper agents, read from <id>/subagents beside its log;
     // public for tests.
     static QVariantList agentsOf(const QFileInfo &session, qint64 now);
@@ -70,6 +77,7 @@ private:
     void saveSeen() const;
 
     QString m_dir, m_liveDir, m_seenFile;
+    qint64 m_self = 0;
     QHash<QString, qint64> m_seen;
     // Chats that finished before Vigil first ran count as read.
     qint64 m_seenSince = 0;

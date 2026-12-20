@@ -6,6 +6,7 @@
 #include <QString>
 #include <QStringList>
 #include <QVariantMap>
+#include <functional>
 
 // What a Claude Code chat is doing right now, read from the end of its log
 // (and, when Claude Code keeps one, the record of the process that has it
@@ -67,10 +68,22 @@ struct Live {
     QString status;      // "busy", "waiting", "idle", …
     QString waitingFor;  // what it waits on, when it says
     qint64 pid = 0;      // the claude process, to find its terminal window
+    // Vigil started this process itself (`claude -p`). False means it runs
+    // somewhere else, usually a terminal, and Vigil must never start a
+    // second copy of the chat beside it.
+    bool ours = false;
 };
 // Live processes by session id, or `ok` false when the folder doesn't
-// exist (older Claude Code), so callers fall back to guessing.
-QHash<QString, Live> liveSessions(const QString &dir, bool *ok);
+// exist (older Claude Code), so callers fall back to guessing. `isOurs`
+// says whether a pid is one Vigil started. When two processes have the same
+// chat open, the one Vigil didn't start wins, with the busier status.
+QHash<QString, Live> liveSessions(const QString &dir, bool *ok, const std::function<bool(qint64)> &isOurs = {});
+
+// A process's parent, read from /proc, or 0.
+qint64 parentPid(qint64 pid);
+// True when `pid` is `ancestor` or runs under it; `parentOf` reads a
+// process's parent. Used to tell Vigil's own claude processes apart.
+bool runsUnder(qint64 pid, qint64 ancestor, const std::function<qint64(qint64)> &parentOf);
 
 // The state, given what the process (if any) says. `known` is false when
 // there are no records at all; then the guess stands.

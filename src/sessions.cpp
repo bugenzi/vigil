@@ -1,5 +1,6 @@
 #include "sessions.h"
 
+#include <QCoreApplication>
 #include <QDir>
 #include <QDirIterator>
 #include <QFile>
@@ -142,6 +143,7 @@ Sessions::Sessions(const QString &projectsDir, QObject *parent, const QString &l
       m_seenFile(seenFile.isEmpty()
                      ? QStandardPaths::writableLocation(QStandardPaths::GenericStateLocation) + "/vigil/seen.json"
                      : seenFile) {
+    m_self = QCoreApplication::applicationPid();
     loadSeen();
     // File edits inside an already-watched folder do not fire directoryChanged,
     // so the poll is what notices a chat growing; the watcher only speeds up
@@ -189,7 +191,8 @@ void Sessions::refresh() {
 
     const qint64 now = QDateTime::currentMSecsSinceEpoch();
     bool known = false;
-    const QHash<QString, Activity::Live> running = Activity::liveSessions(m_liveDir, &known);
+    const QHash<QString, Activity::Live> running =
+        Activity::liveSessions(m_liveDir, &known, [this](qint64 pid) { return isOurs(pid); });
     QVariantList list;
     QHash<QString, Info> kept;
     int needsYou = 0, working = 0;
@@ -223,8 +226,8 @@ void Sessions::refresh() {
         map["doing"] = state == "working" || state == "waiting" ? info.tail.doing : QString();
         map["waitingFor"] = state == "waiting" && live ? live->waitingFor : QString();
         map["unread"] = unread;
-        map["inTerminal"] = live != nullptr;
-        map["pid"] = live ? live->pid : 0;
+        map["inTerminal"] = live && !live->ours;
+        map["pid"] = live && !live->ours ? live->pid : 0;
         map["recent"] = info.tail.recent;
         map["images"] = info.tail.images;
         map["filePath"] = state == "working" || state == "waiting" ? info.tail.lastPath : QString();
@@ -356,4 +359,17 @@ QVariantMap Sessions::find(const QString &id) const {
             return map;
     }
     return {};
+}
+
+bool Sessions::isOurs(qint64 pid) const {
+    return Activity::runsUnder(pid, m_self, Activity::parentPid);
+}
+
+bool Sessions::openInTerminal(const QString &id) const {
+    if (id.isEmpty())
+        return false;
+    bool known = false;
+    const auto running = Activity::liveSessions(m_liveDir, &known, [this](qint64 pid) { return isOurs(pid); });
+    const auto found = running.constFind(id);
+    return found != running.cend() && !found.value().ours;
 }

@@ -431,7 +431,35 @@ QString guess(const Tail &tail, qint64 age) {
     return "idle";
 }
 
-QHash<QString, Live> liveSessions(const QString &dir, bool *ok) {
+qint64 parentPid(qint64 pid) {
+    QFile stat(QString("/proc/%1/stat").arg(pid));
+    if (pid <= 0 || !stat.open(QIODevice::ReadOnly))
+        return 0;
+    const QByteArray s = stat.readAll();
+    const QList<QByteArray> fields = s.mid(s.lastIndexOf(')') + 2).split(' ');
+    return fields.size() > 1 ? fields.at(1).toLongLong() : 0;
+}
+
+bool runsUnder(qint64 pid, qint64 ancestor, const std::function<qint64(qint64)> &parentOf) {
+    if (ancestor <= 0)
+        return false;
+    for (int depth = 0; pid > 0 && depth < 32; ++depth) {
+        if (pid == ancestor)
+            return true;
+        if (pid == 1)
+            return false;
+        pid = parentOf(pid);
+    }
+    return false;
+}
+
+namespace {
+int busyness(const QString &status) {
+    return status == "waiting" ? 2 : status == "busy" ? 1 : 0;
+}
+}
+
+QHash<QString, Live> liveSessions(const QString &dir, bool *ok, const std::function<bool(qint64)> &isOurs) {
     QHash<QString, Live> live;
     const QDir d(dir);
     *ok = d.exists();
@@ -458,7 +486,21 @@ QHash<QString, Live> liveSessions(const QString &dir, bool *ok) {
         const QList<QByteArray> fields = s.mid(close + 2).split(' ');
         if (fields.size() <= 19 || QString::fromLatin1(fields.at(19)) != rec.value("procStart").toString())
             continue;
-        live.insert(sid, {rec.value("status").toString(), oneLine(rec.value("waitingFor").toString(), 60), pid});
+        Live found{rec.value("status").toString(), oneLine(rec.value("waitingFor").toString(), 60), pid,
+                   isOurs && isOurs(pid)};
+        const auto have = live.constFind(sid);
+        if (have != live.cend()) {
+            // Two copies of one chat. The terminal's is the one to point
+            // at; the state is the busier of the two.
+            const Live &other = have.value();
+            const Live &keep = found.ours && !other.ours ? other : (!found.ours && other.ours ? found : other);
+            Live merged = keep;
+            const Live &busier = busyness(found.status) > busyness(other.status) ? found : other;
+            merged.status = busier.status;
+            merged.waitingFor = busier.waitingFor;
+            found = merged;
+        }
+        live.insert(sid, found);
     }
     return live;
 }

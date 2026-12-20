@@ -18,6 +18,7 @@ HEADERS += \
     src/theme.h \
     src/transcript.h \
     src/translator.h \
+    src/usage.h \
     src/voice.h
 
 SOURCES += \
@@ -35,6 +36,7 @@ SOURCES += \
     src/theme.cpp \
     src/transcript.cpp \
     src/translator.cpp \
+    src/usage.cpp \
     src/voice.cpp
 
 RESOURCES += src/resources.qrc

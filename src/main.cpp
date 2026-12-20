@@ -22,6 +22,7 @@
 #include "theme.h"
 #include "transcript.h"
 #include "translator.h"
+#include "usage.h"
 #include "voice.h"
 
 int main(int argc, char *argv[]) {
@@ -97,6 +98,8 @@ int main(int argc, char *argv[]) {
     steering.startHeartbeat();
     ProjectMap projectMap;
     ChatList chatList;
+    // What you used, read from the same logs (the demo folder in screenshots).
+    Usage usage(demo.isEmpty() ? QString() : demo + "/projects");
 
     QQmlApplicationEngine engine;
     QObject::connect(&translator, &Translator::changed, &engine, &QQmlEngine::retranslate);
@@ -112,6 +115,7 @@ int main(int argc, char *argv[]) {
     context->setContextProperty("steering", &steering);
     context->setContextProperty("projectMap", &projectMap);
     context->setContextProperty("chatList", &chatList);
+    context->setContextProperty("usage", &usage);
     // A folder passed on the command line opens its newest chat first.
     context->setContextProperty("startFolder", app.arguments().value(1));
     context->setContextProperty("devShowImage", qEnvironmentVariableIntValue("VIGIL_SHOW_IMAGE"));

@@ -145,12 +145,20 @@ ApplicationWindow {
         if (devOpen === "fleet")
             Qt.callLater(() => boardPane.openFleet(folder));
         // VIGIL_OPEN=map, or replay:<step>, shows the map in big view.
-        if (devOpen === "map" || devOpen.startsWith("replay"))
+        // tell:<file> picks that file (relative to the project) and opens
+        // the tell box, as if you pressed t on it.
+        if (devOpen === "map" || devOpen.startsWith("replay") || devOpen.startsWith("tell:"))
             Qt.callLater(() => {
                 rightPane.showGraph();
                 bigGraph = true;
                 if (devOpen.startsWith("replay"))
                     Qt.callLater(() => rightPane.mapView.startReplay(parseInt(devOpen.split(":")[1] || "0")));
+                if (devOpen.startsWith("tell:"))
+                    Qt.callLater(() => {
+                        const map = rightPane.mapView;
+                        map.selected = map.root + "/" + devOpen.slice(5);
+                        map.tell();
+                    });
             });
         if (devShowImage > 0)
             Qt.callLater(() => {

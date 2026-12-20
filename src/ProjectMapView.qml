@@ -617,7 +617,8 @@ FocusScope {
             TextField {
                 id: tellBox
                 Layout.fillWidth: true
-                placeholderText: qsTr("t: tell the open chat about this file")
+                // Name the chat, so it is clear who hears it.
+                placeholderText: transcript.title ? qsTr("t: tell “%1” about this file").arg(Style.shortTitle(transcript.title)) : qsTr("t: tell the open chat about this file")
                 font.family: Style.uiFont
                 font.pixelSize: Style.base
                 Keys.onReturnPressed: view.sendTell()

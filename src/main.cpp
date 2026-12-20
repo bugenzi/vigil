@@ -127,6 +127,11 @@ int main(int argc, char *argv[]) {
 
     // For README pictures and design checks: VIGIL_SCREENSHOT=out.png saves
     // the window after VIGIL_SCREENSHOT_DELAY ms (default 2500) and quits.
+    // For screenshots: VIGIL_WINDOW=1280x1200 sizes the window.
+    const QStringList size = qEnvironmentVariable("VIGIL_WINDOW").split('x');
+    if (size.size() == 2)
+        if (auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().first()))
+            window->resize(size[0].toInt(), size[1].toInt());
     const QString shot = qEnvironmentVariable("VIGIL_SCREENSHOT");
     if (!shot.isEmpty()) {
         auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().first());

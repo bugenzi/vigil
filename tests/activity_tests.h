@@ -188,6 +188,8 @@ private slots:
         QCOMPARE(t.recent.size(), 6);
         QCOMPARE(t.recent.first(), QString("t4\tReading f4.txt"));
         QCOMPARE(t.recent.last(), QString("t9\tRunning make test"));
+        QCOMPARE(t.recentTools.size(), 6);
+        QCOMPARE(t.recentTools.last(), QString("Bash"));
     }
 
     void terminalWindowIsFoundUpTheProcessTree() {

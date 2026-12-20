@@ -246,6 +246,33 @@ finished("home-lab", 12, "Back up the media server every night", "Nightly backup
          "A timer runs the backup at 3:00 and keeps the last 7 copies.", 3 * DAY + 3600)
 finished("home-lab", 13, "Update the router firmware notes", "Write down how to update the router",
          "Wrote docs/router.md with the steps and the rollback plan.", 9 * DAY)
+# One chat that uses a bit of everything, for the colours of each kind of
+# step: commands, edits, reads, a helper agent, a message to it, the web,
+# a skill, and a reply with code in it.
+api = os.path.join(work, "api-server")
+chat("api-server", "aaaaaaaa-1111-4000-8000-00000000000a", "Add a health check endpoint",
+     ["Add a /health endpoint and check how others do it",
+      tool(1, "WebSearch", {"query": "express health check endpoint best practice"}), result(1),
+      tool(2, "WebFetch", {"url": "https://expressjs.com/en/advanced/healthcheck-graceful-shutdown.html",
+                           "prompt": "How should a health check respond?"}), result(2),
+      tool(3, "Grep", {"pattern": "app.get\\(", "path": "src"}), result(3),
+      tool(4, "Read", {"file_path": api + "/src/server.ts"}), result(4),
+      tool(5, "Agent", {"description": "Check the database ping", "subagent_type": "Explore",
+                        "prompt": "Find how the db client pings"}), result(5, "agentId: a3f9c2e71b04d8e5"),
+      tool(6, "SendMessage", {"to": "a3f9c2e71b04d8e5", "message": "Also check the Redis client"}), result(6),
+      edit(7, api + "/src/server.ts", "app.listen(port);",
+           "app.get('/health', (req, res) => res.json({ ok: true }));\napp.listen(port);"), result(7),
+      tool(8, "Bash", {"command": "npm test -- --grep 'health' --reporter dot",
+                       "description": "Run the health tests"}), result(8, "3 passing"),
+      tool(9, "Skill", {"skill": "superwhisper"}), result(9),
+      tool(10, "Bash", {"command": "git commit -m \"Add /health endpoint\" && git log -1 --format=%H"}),
+      result(10, "[main 4e1d2b9] Add /health endpoint\n4e1d2b9c7a0f13e88d2b6f1c09a7e5d3b2c1f0aa"),
+      said("Added `/health`. It answers with `{ ok: true }` and checks the database first:\n\n"
+           "```ts\n// Health check: 200 when the database answers\napp.get('/health', async (req, res) => {\n"
+           "  const ok = await db.ping({ timeout: 500 });\n  res.status(ok ? 200 : 503).json({ ok, at: Date.now() });\n});\n```\n\n"
+           "Run it with:\n\n```sh\n# start the server, then ask it\nnpm run dev &\ncurl -s localhost:3000/health | jq .ok\n```\n\n"
+           "Committed as 4e1d2b9. The helper (agent a3f9c2e71b04d8e5) found the Redis client has no ping, so I left it out.")],
+     2 * 3600, read=True)
 photo = os.path.join(work, "photo-sync")
 chat("photo-sync", "99999999-cccc-4000-8000-000000000009", "Make thumbnails for the album page",
      ["Make small thumbnails for the album page",

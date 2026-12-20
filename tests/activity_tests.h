@@ -14,7 +14,12 @@
 #include <QThread>
 #include <thread>
 
+#include <QBuffer>
+#include <QImage>
+
 #include "activity.h"
+#include "images.h"
+#include "transcript.h"
 #include "launcher.h"
 #include "sessions.h"
 #include "steering.h"
@@ -459,8 +464,111 @@ private slots:
         QVERIFY(changes.value("words").toString().contains(QString::fromUtf8("(+1 −1)")));
     }
 
+    // ---- Pictures -------------------------------------------------------
+
+    void picturePathsAreFoundOnlyWhenSafe() {
+        QTemporaryDir dir;
+        const QString shot = picture(dir.path() + "/shots/board.png", 40, 20);
+        picture(dir.path() + "/b.jpg", 10, 10);
+        write(dir.path() + "/broken.png", "not a picture at all");
+        const QString text = "Saved to " + shot + ". Also b.jpg, missing.png, " + dir.path() + "/broken.png, "
+                             "https://example.com/x.png and file://" + shot + " again.";
+        const QStringList found = Images::pathsIn(text, dir.path());
+        // In order, each once; no web address, missing or broken file.
+        QCOMPARE(found, (QStringList{shot, dir.path() + "/b.jpg"}));
+        QVERIFY(Images::pathsIn("see shots/board.png", "").isEmpty()); // relative needs a folder
+        QCOMPARE(Images::pathsIn("see shots/board.png", dir.path()), QStringList{shot});
+    }
+
+    void hugePicturesAreSkipped() {
+        QTemporaryDir dir;
+        const QString wide = picture(dir.path() + "/wide.png", Images::kMaxSide + 1, 1);
+        QVERIFY(!Images::usable(wide));
+        QVERIFY(Images::usable(picture(dir.path() + "/ok.png", 100, 100)));
+        QVERIFY(!Images::usable(dir.path() + "/nothing.png"));
+        QVERIFY(!Images::usable(dir.path()));  // a folder named like one is not a file
+    }
+
+    void pastedPicturesAreSavedOnce() {
+        QTemporaryDir dir;
+        const QByteArray png = pictureBytes(30, 30);
+        const QJsonObject block{{"type", "image"},
+                                {"source", QJsonObject{{"type", "base64"}, {"media_type", "image/png"},
+                                                       {"data", QString::fromLatin1(png.toBase64())}}}};
+        const QString saved = Images::fromBlock(block, dir.path() + "/cache");
+        QVERIFY(saved.endsWith(".png"));
+        QVERIFY(Images::usable(saved));
+        QCOMPARE(Images::fromBlock(block, dir.path() + "/cache"), saved);
+        QJsonObject junk = block;
+        junk["source"] = QJsonObject{{"type", "base64"}, {"media_type", "image/png"}, {"data", "bm90IGEgcGljdHVyZQ=="}};
+        QCOMPARE(Images::fromBlock(junk, dir.path() + "/cache"), QString());
+        // Pictures by web address are never fetched.
+        junk["source"] = QJsonObject{{"type", "url"}, {"url", "https://example.com/x.png"}};
+        QCOMPARE(Images::fromBlock(junk, dir.path() + "/cache"), QString());
+    }
+
+    void transcriptShowsThePicturesInAChat() {
+        QTemporaryDir dir;
+        const QString shot = picture(dir.path() + "/shot.png", 40, 20);
+        const QByteArray png = pictureBytes(8, 8).toBase64();
+        Transcript t;
+        t.setImageCache(dir.path() + "/cache");
+        const auto line = [](const QJsonObject &o) { return QJsonDocument(o).toJson(QJsonDocument::Compact); };
+        const auto message = [](const QString &type, const QJsonArray &content) {
+            return QJsonObject{{"type", type}, {"message", QJsonObject{{"content", content}}}};
+        };
+        QJsonObject prompt = message("user", QJsonArray{
+            QJsonObject{{"type", "image"}, {"source", QJsonObject{{"type", "base64"}, {"media_type", "image/png"},
+                                                                  {"data", QString::fromLatin1(png)}}}},
+            QJsonObject{{"type", "text"}, {"text", "make it look like this"}}});
+        prompt["cwd"] = dir.path();
+        t.consumeLine(line(prompt));
+        t.consumeLine(line(message("assistant", QJsonArray{QJsonObject{
+            {"type", "tool_use"}, {"id", "r1"}, {"name", "Read"}, {"input", QJsonObject{{"file_path", shot}}}}})));
+        t.consumeLine(line(message("user", QJsonArray{QJsonObject{
+            {"type", "tool_result"}, {"tool_use_id", "r1"}, {"content", "image"}}})));
+        t.consumeLine(line(message("assistant", QJsonArray{QJsonObject{{"type", "text"}, {"text", "Here it is: shot.png"}}})));
+        // One row for the prompt and its picture, the Read, the reply.
+        QCOMPARE(t.rowCount(), 3);
+        const QStringList pasted = t.get(0).value("images").toStringList();
+        QCOMPARE(pasted.size(), 1);
+        QVERIFY(pasted.first().startsWith(dir.path() + "/cache/"));
+        QCOMPARE(t.get(1).value("images").toStringList(), QStringList{shot});
+        QCOMPARE(t.get(2).value("images").toStringList(), QStringList{shot});
+        QCOMPARE(t.allImages(), (QStringList{pasted.first(), shot}));
+    }
+
+    void boardGetsTheTurnsPictures() {
+        QTemporaryDir dir;
+        const QString shot = picture(dir.path() + "/after.png", 20, 20);
+        const QString old = picture(dir.path() + "/old.png", 20, 20);
+        const Activity::Tail tail = Activity::parse(
+            prompt("before") + said("See " + old.toUtf8(), "end_turn")
+            + prompt("check the page") + tool("s", "Bash", R"({"command":"shoot"})")
+            + R"({"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"s","content":"Saved )"
+            + shot.toUtf8() + R"("}]}})" "\n"
+            + said("Looks right now.", "end_turn"));
+        QCOMPARE(tail.images, QStringList{shot});
+    }
+
 #ifndef Q_MOC_RUN
 private:
+    static QByteArray pictureBytes(int w, int h) {
+        QImage image(w, h, QImage::Format_RGB32);
+        image.fill(Qt::darkGray);
+        QByteArray bytes;
+        QBuffer buffer(&bytes);
+        buffer.open(QIODevice::WriteOnly);
+        image.save(&buffer, "PNG");
+        return bytes;
+    }
+    static QString picture(const QString &path, int w, int h) {
+        QDir().mkpath(QFileInfo(path).absolutePath());
+        QImage image(w, h, QImage::Format_RGB32);
+        image.fill(Qt::darkGray);
+        image.save(path);
+        return path;
+    }
     static QByteArray askInput() {
         return R"({"session_id":"abcd1234-0000","hook_event_name":"PermissionRequest","tool_name":"Bash",)"
                R"("tool_input":{"command":"rm -rf build","description":"Delete build"}})";

@@ -43,6 +43,9 @@ struct Tail {
     QStringList recent;
     // Every tool call since your last prompt, oldest first, with results.
     QList<Step> turn;
+    // Up to three local pictures from this turn, oldest first: ones Claude
+    // read (its screenshots) or named in its words or a command's output.
+    QStringList images;
 };
 
 // Reads the last `bytes` of a log.

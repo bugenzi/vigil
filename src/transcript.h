@@ -115,7 +115,11 @@ public:
         // Why: Claude's newest text (assistant "text" block) before this
         // tool call within the same turn (reset by each real user message),
         // first 600 chars, "" when Claude said nothing first.
-        ReasonRole
+        ReasonRole,
+        // Local pictures in this row, absolute paths, checked to be safe to
+        // show (Images::usable): a Read of a picture, pictures you pasted,
+        // and picture paths named in Claude's words or a command's output.
+        ImagesRole
     };
     Q_ENUM(Role)
 
@@ -153,6 +157,10 @@ public:
     // used a tool. While the newest turn still runs its last text may not
     // be final, so pass newestDone false then and it stays empty.
     Q_INVOKABLE QVariantMap turnChanges(int row, bool newestDone = true) const;
+    // Every picture in the chat, in order, each once (for the viewer).
+    Q_INVOKABLE QStringList allImages() const;
+    // Where pasted pictures are saved (tests point it elsewhere).
+    void setImageCache(const QString &dir) { m_imageCache = dir; }
 
     // Parses one JSON line and appends/updates rows. Public for tests.
     void consumeLine(const QByteArray &line);
@@ -175,6 +183,7 @@ private:
         QDateTime time;
         bool isError = false, done = false;
         int added = 0, removed = 0; // file tools: lines, from the full input
+        QStringList images;
     };
     QList<Row> m_rows;
     QHash<QString, int> m_toolRows; // tool_use_id -> row
@@ -197,6 +206,7 @@ private:
     // model reset instead of a signal per row.
     bool m_bulk = false;
     bool m_isAgent = false;
+    QString m_imageCache;
     QFileSystemWatcher m_watcher;
     QTimer m_poll;
 };

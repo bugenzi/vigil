@@ -10,6 +10,10 @@
 #include <QList>
 #include <QRegularExpression>
 
+#include <algorithm>
+
+#include "images.h"
+
 namespace Activity {
 
 namespace {
@@ -334,7 +338,11 @@ Tail parse(const QByteArray &data) {
 
     // Every step since your last prompt, for "What changed".
     QHash<QString, qsizetype> stepAt;
+    QStringList pictures;
+    QString cwd;
     for (const QJsonObject &o : entries) {
+        if (o.contains("cwd"))
+            cwd = o.value("cwd").toString();
         if (o.value("isSidechain").toBool() || o.value("isMeta").toBool())
             continue;
         const QString type = o.value("type").toString();
@@ -352,15 +360,23 @@ Tail parse(const QByteArray &data) {
                 s.done = true;
                 s.isError = b.value("is_error").toBool();
                 s.result = textsOf(b.value("content")).join('\n').left(4000);
+                // Pictures Claude looked at or made: the board shows them.
+                if (!s.isError && s.tool == "Read" && Images::usable(s.path))
+                    pictures << s.path;
+                else if (!s.isError && s.tool == "Bash")
+                    pictures << Images::pathsIn(s.result, cwd);
             }
             const QString text = textsOf(content).join(' ').trimmed();
             if (prompt && !text.startsWith('<') && !text.contains("[Request interrupted")) {
                 tail.turn.clear();
                 stepAt.clear();
+                pictures.clear();
             }
         } else if (type == "assistant") {
             for (const QJsonValue &v : content.toArray()) {
                 const QJsonObject b = v.toObject();
+                if (b.value("type").toString() == "text")
+                    pictures << Images::pathsIn(b.value("text").toString(), cwd);
                 if (b.value("type").toString() != "tool_use")
                     continue;
                 stepAt.insert(b.value("id").toString(), tail.turn.size());
@@ -368,6 +384,9 @@ Tail parse(const QByteArray &data) {
             }
         }
     }
+    // The newest three, each once, oldest first.
+    pictures.removeDuplicates();
+    tail.images = pictures.mid(std::max<qsizetype>(0, pictures.size() - 3));
     return tail;
 }
 

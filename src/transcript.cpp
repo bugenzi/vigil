@@ -12,6 +12,7 @@
 #include <algorithm>
 
 #include "activity.h"
+#include "images.h"
 
 namespace {
 
@@ -183,7 +184,7 @@ QPair<QVariantList, QVariantList> buildGraph(const Rows &rows, const QList<int> 
 
 } // namespace
 
-Transcript::Transcript(QObject *parent) : QAbstractListModel(parent) {
+Transcript::Transcript(QObject *parent) : QAbstractListModel(parent), m_imageCache(Images::defaultCacheDir()) {
     // Watching makes appends show up at once; the poll covers editors and
     // filesystems where the watch is dropped (e.g. the file is replaced).
     connect(&m_watcher, &QFileSystemWatcher::fileChanged, this, &Transcript::readMore);
@@ -200,7 +201,7 @@ QHash<int, QByteArray> Transcript::roleNames() const {
             {ToolRole, "tool"},       {SummaryRole, "summary"}, {FilePathRole, "filePath"},
             {OldTextRole, "oldText"}, {NewTextRole, "newText"}, {ResultRole, "result"},
             {IsErrorRole, "isError"}, {DoneRole, "done"},       {UuidRole, "uuid"},
-            {ReasonRole, "reason"}};
+            {ReasonRole, "reason"},   {ImagesRole, "images"}};
 }
 
 QVariant Transcript::data(const QModelIndex &index, int role) const {
@@ -221,6 +222,7 @@ QVariant Transcript::data(const QModelIndex &index, int role) const {
     case DoneRole: return r.done;
     case UuidRole: return r.uuid;
     case ReasonRole: return r.reason;
+    case ImagesRole: return r.images;
     }
     return {};
 }
@@ -313,6 +315,15 @@ QVariantMap Transcript::usage() const {
     return u;
 }
 
+QStringList Transcript::allImages() const {
+    QStringList out;
+    for (const Row &r : m_rows)
+        for (const QString &p : r.images)
+            if (!out.contains(p))
+                out << p;
+    return out;
+}
+
 QVariantMap Transcript::turnChanges(int row, bool newestDone) const {
     if (row < 0 || row >= m_rows.size() || m_rows.at(row).kind != "assistant")
         return {};
@@ -354,6 +365,7 @@ QVariantList Transcript::fileEdits(const QString &path) const {
                            {"timeMs", r.time.toMSecsSinceEpoch()},
                            {"tool", r.tool},
                            {"reason", r.reason},
+                           {"images", r.images},
                            {"oldText", r.oldText},
                            {"newText", r.newText},
                            {"done", r.done},
@@ -533,6 +545,7 @@ void Transcript::consumeLine(const QByteArray &line) {
         } else {
             row.kind = "user";
             row.text = text;
+            row.images = Images::pathsIn(text, m_cwd);
         }
         addRow(row);
         if (row.kind == "user") {
@@ -551,6 +564,7 @@ void Transcript::consumeLine(const QByteArray &line) {
             userText(content.toString());
             return;
         }
+        QStringList pasted;
         for (const QJsonValue &v : content.toArray()) {
             const QJsonObject b = v.toObject();
             const QString bt = b.value("type").toString();
@@ -559,9 +573,26 @@ void Transcript::consumeLine(const QByteArray &line) {
                 if (row < 0)
                     continue;
                 Row &r = m_rows[row];
-                r.result = resultText(b.value("content")).left(3000);
+                const QString full = resultText(b.value("content"));
+                r.result = full.left(3000);
                 r.isError = b.value("is_error").toBool();
                 r.done = true;
+                r.images.clear();
+                if (!r.isError) {
+                    if (r.tool == "Read" && Images::usable(r.filePath))
+                        r.images << r.filePath;
+                    for (const QJsonValue &c : b.value("content").toArray())
+                        if (r.images.isEmpty() && c.toObject().value("type").toString() == "image") {
+                            const QString saved = Images::fromBlock(c.toObject(), m_imageCache);
+                            if (!saved.isEmpty())
+                                r.images << saved;
+                        }
+                    // Commands and other tools may say where they saved one.
+                    static const QSet<QString> quiet{"Read", "Grep", "Glob", "Edit", "MultiEdit", "Write",
+                                                     "NotebookEdit", "TodoWrite", "Task", "Agent"};
+                    if (r.images.isEmpty() && !quiet.contains(r.tool))
+                        r.images = Images::pathsIn(full.left(20000), m_cwd);
+                }
                 if (!bulk) {
                     emit dataChanged(index(row), index(row));
                     if (isFileEditTool(r.tool) || r.tool == "Read")
@@ -569,7 +600,25 @@ void Transcript::consumeLine(const QByteArray &line) {
                 }
             } else if (bt == "text") {
                 userText(b.value("text").toString());
+            } else if (bt == "image") {
+                const QString saved = Images::fromBlock(b, m_imageCache);
+                if (!saved.isEmpty() && pasted.size() < Images::kMaxPerRow)
+                    pasted << saved;
             }
+        }
+        // Pictures pasted with a prompt join that prompt's row.
+        if (!pasted.isEmpty()) {
+            if (m_rows.isEmpty() || m_rows.last().kind != "user" || m_rows.last().uuid != uuid) {
+                Row row;
+                row.time = time;
+                row.uuid = uuid;
+                row.kind = "user";
+                row.text = tr("(a picture)");
+                addRow(row);
+            }
+            m_rows.last().images << pasted;
+            if (!bulk)
+                emit dataChanged(index(int(m_rows.size()) - 1), index(int(m_rows.size()) - 1));
         }
         return;
     }
@@ -621,6 +670,8 @@ void Transcript::consumeLine(const QByteArray &line) {
             if (row.text.trimmed().isEmpty())
                 continue;
             row.kind = bt == "text" ? "assistant" : "thinking";
+            if (bt == "text")
+                row.images = Images::pathsIn(row.text, m_cwd);
             if (bt == "text")
                 m_lastReason = reasonFrom(row.text);
         } else if (bt == "tool_use") {

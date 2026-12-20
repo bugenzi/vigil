@@ -95,6 +95,35 @@ double Theme::contrast(const QString &a, const QString &b) {
     return (std::max(la, lb) + .05) / (std::min(la, lb) + .05);
 }
 
+QString Theme::readable(const QString &color, const QString &background, double ratio) {
+    const QColor c(color);
+    for (int step = 0; step <= 20; ++step) {
+        const double t = step / 20.0;
+        const QColor mixed = QColor::fromRgbF(c.redF() + (1 - c.redF()) * t, c.greenF() + (1 - c.greenF()) * t,
+                                              c.blueF() + (1 - c.blueF()) * t);
+        if (contrast(mixed.name(), background) >= ratio)
+            return mixed.name();
+    }
+    return QStringLiteral("#ffffff");
+}
+
+QVariantMap Theme::readInk(const QString &path) {
+    // Vigil's lightest surface (Style.raised): text that reads there reads
+    // everywhere in the app.
+    const QString surface = QStringLiteral("#191e22");
+    auto pick = [&](const char *key, const char *fallback) {
+        return readable(readColor(path, key, fallback), surface, 4.5);
+    };
+    const QColor yellow(readColor(path, "yellow", "#e0af68")), red(readColor(path, "red", "#f7768e"));
+    const QString orange = QColor::fromRgbF((yellow.redF() + red.redF()) / 2, (yellow.greenF() + red.greenF()) / 2,
+                                            (yellow.blueF() + red.blueF()) / 2).name();
+    const QString web = readable(orange, surface, 4.5);
+    return {{"run", pick("green", "#9ece6a")},   {"edit", pick("blue", "#7aa2f7")},
+            {"read", pick("cyan", "#7dcfff")},   {"agent", pick("magenta", "#bb9af7")},
+            {"web", web},                        {"keyword", pick("magenta", "#bb9af7")},
+            {"string", pick("green", "#9ece6a")}, {"number", web}};
+}
+
 QStringList Theme::readPalette(const QString &path) {
     // Vigil's own panel colour, when the theme names no background.
     const QString background = readColor(path, "background", "#13171a");
@@ -132,7 +161,9 @@ void Theme::reload() {
     const auto accent = readAccent(m_directory + "/theme/colors.toml");
     const auto attention = readColor(m_directory + "/theme/colors.toml", "yellow", "#E5C07B");
     const auto palette = readPalette(m_directory + "/theme/colors.toml");
-    if (accent != m_accent || attention != m_attention || palette != m_palette) {
+    const auto ink = readInk(m_directory + "/theme/colors.toml");
+    if (accent != m_accent || attention != m_attention || palette != m_palette || ink != m_ink) {
+        m_ink = ink;
         m_accent = accent;
         m_attention = attention;
         m_palette = palette;

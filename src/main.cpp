@@ -13,6 +13,7 @@
 #include <QUrl>
 
 #include "chatlist.h"
+#include "ink.h"
 #include "chats.h"
 #include "launcher.h"
 #include "repo.h"
@@ -98,6 +99,7 @@ int main(int argc, char *argv[]) {
     steering.startHeartbeat();
     ProjectMap projectMap;
     ChatList chatList;
+    Ink ink;
     // What you used, read from the same logs (the demo folder in screenshots).
     Usage usage(demo.isEmpty() ? QString() : demo + "/projects");
 
@@ -116,6 +118,7 @@ int main(int argc, char *argv[]) {
     context->setContextProperty("projectMap", &projectMap);
     context->setContextProperty("chatList", &chatList);
     context->setContextProperty("usage", &usage);
+    context->setContextProperty("ink", &ink);
     // A folder passed on the command line opens its newest chat first.
     context->setContextProperty("startFolder", app.arguments().value(1));
     context->setContextProperty("devShowImage", qEnvironmentVariableIntValue("VIGIL_SHOW_IMAGE"));

@@ -57,6 +57,12 @@ All notable changes to Vigil. Versions follow [Semantic Versioning](https://semv
 - The message box loses A−/A+; Aa and Ctrl+= still change the text size.
 
 ### Fixed
+- Replying to a chat that is open in a terminal no longer starts a second
+  copy of it. Vigil never resumes such a chat. With terminal chats on, your
+  words reach it at its next step; at its prompt, Send copies them and
+  brings the terminal forward. With them off, the box says "This chat is
+  open in a terminal. Answer there." with Show terminal (f). The box comes
+  back when the terminal closes. (#14)
 - Plain web addresses in replies are clickable links.
 - In Git, the "Not staged yet" heading stays in view when its first file is
   selected.

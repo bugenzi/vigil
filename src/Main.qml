@@ -144,6 +144,12 @@ ApplicationWindow {
         // picture (1 is the first) in the viewer.
         if (devOpen === "fleet")
             Qt.callLater(() => boardPane.openFleet(folder));
+        // VIGIL_OPEN=chat:<session id> opens that chat.
+        if (devOpen.startsWith("chat:")) {
+            const s = sessions.find(devOpen.slice(5));
+            if (s.file)
+                Qt.callLater(() => win.openChat(s.file, s.cwd));
+        }
         // VIGIL_OPEN=map, or replay:<step>, shows the map in big view.
         // tell:<file> picks that file (relative to the project) and opens
         // the tell box, as if you pressed t on it.

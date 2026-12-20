@@ -28,13 +28,18 @@ FocusScope {
     readonly property bool working: view === "working"
     // Vigil runs this chat itself, so it can stop it directly.
     readonly property bool ownedHere: (chat.runningIds || []).indexOf(item.id) >= 0
-    readonly property bool terminal: !!item.inTerminal && !ownedHere
+    // Open in a terminal: a claude process Vigil didn't start has it. Vigil
+    // never starts a second copy of such a chat (issue #14).
+    readonly property bool terminal: !!item.inTerminal
     // Steering a chat Vigil doesn't run goes through the opt-in hook. The
     // controls show on every working card either way; without the hook,
     // using one asks to turn it on first.
     readonly property bool canSteer: working && (ownedHere || steering.installed)
     readonly property bool canReply: view === "yourturn" && !terminal
-    readonly property bool canTell: working || canReply
+    // Your turn, or working without the hook: nothing from here can reach
+    // it. One line says to answer in the terminal instead of a box.
+    readonly property bool answerInTerminal: terminal && (view === "yourturn" || (working && !steering.installed))
+    readonly property bool canTell: (working && !answerInTerminal) || canReply
     readonly property bool canStop: working
     readonly property bool canFocusTerminal: !ownedHere && (terminal || view === "waiting")
     // Claude asks through Vigil's hook: you can allow or deny it right here.
@@ -99,6 +104,10 @@ FocusScope {
             denyBox.forceActiveFocus();
             return;
         }
+        if (answerInTerminal) {
+            win.toast(qsTr("This chat is open in a terminal. Answer there."));
+            return;
+        }
         if (working && !canSteer)
             card.askSteering();
         else if (canTell)
@@ -114,6 +123,10 @@ FocusScope {
         text = text.trim();
         if (!text)
             return;
+        if (answerInTerminal) {
+            win.toast(qsTr("This chat is open in a terminal. Answer there."));
+            return;
+        }
         if (canReply) {
             sessions.markSeen(item.id);
             chat.send(item.id, item.cwd, text);
@@ -425,6 +438,26 @@ FocusScope {
                 }
             }
 
+            // Open in a terminal and out of reach from here: say where to
+            // answer, in place of the box. Show terminal (f) is below.
+            RowLayout {
+                Layout.fillWidth: true
+                visible: card.answerInTerminal
+                spacing: Style.gap
+                InkMark {
+                    filled: false
+                    tone: Style.text
+                    size: Math.round(Style.base * 0.7)
+                }
+                BodyText {
+                    Layout.fillWidth: true
+                    color: Style.text
+                    font.pixelSize: Style.small
+                    text: !steering.installed ? qsTr("This chat is open in a terminal. Answer there.")
+                                              : qsTr("Open in a terminal, at its prompt. Answer there.")
+                }
+            }
+
             // Tell it: answer a finished chat, or change a working one's
             // course. One box, the same key (t) for both.
             RowLayout {
@@ -503,14 +536,22 @@ FocusScope {
                 }
                 QuietButton {
                     visible: card.canFocusTerminal
-                    primary: card.view === "waiting" && !card.canAnswer
-                    text: card.view === "waiting" ? qsTr("Answer in terminal") : qsTr("Show terminal")
+                    primary: (card.view === "waiting" && !card.canAnswer) || card.answerInTerminal
+                    text: card.view === "waiting" || card.answerInTerminal ? qsTr("Answer in terminal") : qsTr("Show terminal")
                     ToolTip.visible: hovered
                     ToolTip.text: card.view === "waiting" ? qsTr("Answer it there (f)") : qsTr("Bring its terminal forward (f)")
                     onClicked: card.showTerminal()
                 }
                 QuietButton {
-                    visible: card.canReply
+                    visible: card.answerInTerminal && !steering.installed
+                    compact: true
+                    text: qsTr("Turn on terminal chats (Aa → Terminal chats)")
+                    ToolTip.visible: hovered
+                    ToolTip.text: qsTr("Then you can tell it things from here while it works")
+                    onClicked: settingsPopup.open()
+                }
+                QuietButton {
+                    visible: card.view === "yourturn"
                     compact: true
                     text: qsTr("Mark read")
                     onClicked: sessions.markSeen(card.item.id)

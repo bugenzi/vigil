@@ -32,11 +32,19 @@ Rectangle {
                                  pane.hasChat && !transcript.isAgent ? sessions.find(transcript.sessionId) : ({}))
     readonly property string liveView: live && live.id ? Style.chatState(live) : ""
     readonly property bool ownedHere: (chat.runningIds || []).indexOf(transcript.sessionId) >= 0
-    // Running in a terminal, not here: Stop and Tell it go through the hook.
-    readonly property bool inTerminal: !!(live && live.inTerminal) && !ownedHere
+    // Open in a terminal (a claude Vigil didn't start), not here. Vigil
+    // never starts a second copy of it: Stop and Tell it go through the
+    // hook, and everything else is answered in the terminal.
+    readonly property bool inTerminal: !!(live && live.inTerminal)
     readonly property bool terminalWorking: inTerminal && liveView === "working"
     readonly property var request: live && live.id ? (steering.requests || {})[live.id] || null : null
     readonly property bool canAnswer: liveView === "waiting" && !!request
+    // Without the hook nothing can reach it from here: the box gives way
+    // to one line saying to answer in the terminal.
+    readonly property bool answerInTerminal: inTerminal && !steering.installed
+    // With the hook, a note reaches it only at its next step. At its prompt,
+    // or asking in the terminal, it has no next step yet.
+    readonly property bool noteCantLand: inTerminal && steering.installed && !terminalWorking && !canAnswer
     property int noteTick: 0
     readonly property var note: (noteTick, inTerminal ? steering.pending(transcript.sessionId) : ({}))
 
@@ -62,8 +70,11 @@ Rectangle {
             return true;
         }
         if (k === Qt.Key_F && (pane.inTerminal || pane.liveView === "waiting")) {
-            if (!launcher.focusTerminal(pane.live.pid || 0))
-                win.toast(qsTr("Couldn't find its window. In tmux, switch to it there."));
+            pane.showTerminal();
+            return true;
+        }
+        if (k === Qt.Key_T && pane.answerInTerminal) {
+            win.toast(qsTr("This chat is open in a terminal. Answer there."));
             return true;
         }
         if (k === Qt.Key_T) {
@@ -71,6 +82,48 @@ Rectangle {
             return true;
         }
         return false;
+    }
+
+    function showTerminal() {
+        if (!launcher.focusTerminal(pane.live.pid || 0))
+            win.toast(qsTr("Couldn't find its window. In tmux, switch to it there."));
+    }
+    // "Open in terminal": a chat already open in one is brought forward,
+    // never opened a second time.
+    function openInTerminal() {
+        if (pane.inTerminal)
+            pane.showTerminal();
+        else
+            launcher.resumeInTerminal(transcript.sessionId, transcript.cwd || win.folder, chat.claudePath);
+    }
+    // Words for a chat open in a terminal. Never `claude --resume`, which
+    // would start a second copy beside it (issue #14). Returns true when the
+    // words went somewhere, so the box can be cleared.
+    function sendToTerminal(text) {
+        if (!text)
+            return false;
+        if (!steering.installed) {
+            win.toast(qsTr("This chat is open in a terminal. Answer there."));
+            return false;
+        }
+        if (pane.terminalWorking) {
+            steering.steer(transcript.sessionId, text);
+            noteTick++;
+            win.toast(qsTr("Claude gets it at its next step"));
+            return true;
+        }
+        if (pane.canAnswer) {
+            const ok = steering.deny(transcript.sessionId, text);
+            win.toast(ok ? qsTr("Denied") : qsTr("Too late. Answer it in its terminal."));
+            return ok;
+        }
+        // At its prompt: a note can't reach it, so hand the words over by
+        // hand, with the terminal brought forward.
+        launcher.copy(text);
+        win.toast(launcher.focusTerminal(pane.live.pid || 0)
+                  ? qsTr("Copied. Paste it in the terminal.")
+                  : qsTr("Copied. Couldn't find its window, so paste it in its terminal."));
+        return true;
     }
 
     function stopTerminal() {
@@ -107,22 +160,18 @@ Rectangle {
             win.toast(qsTr("Pick a chat first, so I know which folder to work in."));
             return;
         }
-        if (terminalWorking) {
-            if (!steering.installed) {
-                win.toast(qsTr("Turn on Stop and Tell it for terminal chats first (above the box)."));
-                return;
-            }
-            steering.steer(transcript.sessionId, text);
-            noteTick++;
-            composer.text = "";
-            win.toast(qsTr("Claude gets it at its next step"));
-            return;
-        }
         // Attached pictures and files go along as paths, which Claude opens
         // itself, the same way the CLI passes pasted images.
         let message = text;
         if (attachments.length > 0)
             message += (message ? "\n\n" : "") + attachments.map(p => qsTr("Attached file: %1").arg(p)).join("\n");
+        if (inTerminal) {
+            if (sendToTerminal(message)) {
+                composer.text = "";
+                attachments = [];
+            }
+            return;
+        }
         composer.text = "";
         attachments = [];
         stick = true;
@@ -142,6 +191,10 @@ Rectangle {
     function quickSend(text) {
         if (!win.folder)
             return;
+        if (pane.inTerminal) {
+            pane.sendToTerminal(text);
+            return;
+        }
         stick = true;
         chat.send(transcript.sessionId, win.folder, text);
         Qt.callLater(list.positionViewAtEnd);
@@ -379,7 +432,7 @@ Rectangle {
             return true;
         }
         case "/terminal":
-            launcher.resumeInTerminal(transcript.sessionId, win.folder, chat.claudePath);
+            pane.openInTerminal();
             return true;
         case "/help":
             pane.helpRequested();
@@ -625,10 +678,11 @@ Rectangle {
                 QuietButton {
                     compact: true
                     visible: pane.hasChat && !transcript.isAgent
-                    text: qsTr("Open in terminal")
+                    text: pane.inTerminal ? qsTr("Show terminal") : qsTr("Open in terminal")
                     ToolTip.visible: hovered
-                    ToolTip.text: qsTr("Continue this chat in the Claude Code CLI")
-                    onClicked: launcher.resumeInTerminal(transcript.sessionId, transcript.cwd || win.folder, chat.claudePath)
+                    ToolTip.text: pane.inTerminal ? qsTr("It is open in a terminal. Bring it forward (f).")
+                                                  : qsTr("Continue this chat in the Claude Code CLI")
+                    onClicked: pane.openInTerminal()
                 }
                 QuietButton {
                     compact: true
@@ -889,11 +943,11 @@ Rectangle {
                         }
                         QuietButton {
                             compact: true
-                            visible: pane.inTerminal || pane.liveView === "waiting"
+                            // The line below the box has its own when it shows.
+                            visible: (pane.inTerminal || pane.liveView === "waiting") && !pane.answerInTerminal && !pane.noteCantLand
                             primary: pane.liveView === "waiting" && !pane.canAnswer
                             text: pane.liveView === "waiting" && !pane.canAnswer ? qsTr("Answer in terminal") : qsTr("Show terminal")
-                            onClicked: if (!launcher.focusTerminal(pane.live.pid || 0))
-                                win.toast(qsTr("Couldn't find its window. In tmux, switch to it there."))
+                            onClicked: pane.showTerminal()
                         }
                     }
                     // Exactly what it wants to run.
@@ -929,24 +983,6 @@ Rectangle {
                         }
                         Item { Layout.fillWidth: true }
                     }
-                    // Without the hook, say what turning it on does, and offer it.
-                    RowLayout {
-                        Layout.fillWidth: true
-                        visible: pane.terminalWorking && !steering.installed
-                        spacing: Style.gap
-                        BodyText {
-                            Layout.fillWidth: true
-                            color: Style.dim
-                            font.pixelSize: Style.small
-                            text: qsTr("To stop it or tell it something from here, Vigil adds two small hooks to ~/.claude/settings.json (a backup is kept). Works for chats started after that.")
-                        }
-                        QuietButton {
-                            compact: true
-                            text: qsTr("Turn on")
-                            onClicked: if (steering.install())
-                                win.toast(qsTr("On. It works for chats you start from now."))
-                        }
-                    }
                     // A note on its way, not picked up yet.
                     RowLayout {
                         Layout.fillWidth: true
@@ -969,6 +1005,42 @@ Rectangle {
                             }
                         }
                     }
+                }
+
+                // Open in a terminal and out of a note's reach: one plain
+                // line says where to answer, with the way there (f). Without
+                // the hook this replaces the box.
+                RowLayout {
+                    Layout.fillWidth: true
+                    visible: pane.answerInTerminal || pane.noteCantLand
+                    spacing: Style.gap
+                    InkMark {
+                        filled: false
+                        tone: Style.text
+                        size: Math.round(Style.base * 0.8)
+                    }
+                    BodyText {
+                        Layout.fillWidth: true
+                        color: Style.text
+                        text: pane.answerInTerminal ? qsTr("This chat is open in a terminal. Answer there.")
+                              : pane.liveView === "waiting" ? qsTr("This chat is open in a terminal, asking there. A note can't reach it now.")
+                              : qsTr("This chat is open in a terminal, at its prompt. A note can't reach it now.")
+                    }
+                    QuietButton {
+                        primary: true
+                        text: qsTr("Show terminal")
+                        ToolTip.visible: hovered
+                        ToolTip.text: qsTr("Bring its terminal forward (f)")
+                        onClicked: pane.showTerminal()
+                    }
+                }
+                QuietButton {
+                    visible: pane.answerInTerminal
+                    compact: true
+                    text: qsTr("Turn on terminal chats (Aa → Terminal chats)")
+                    ToolTip.visible: hovered
+                    ToolTip.text: qsTr("Then you can tell it things from here while it works")
+                    onClicked: settingsPopup.open()
                 }
 
                 // What Claude is doing right now.
@@ -1016,7 +1088,9 @@ Rectangle {
                     }
                     QuietButton {
                         compact: true
-                        visible: composer.text.trim().length > 0
+                        // Never for a chat a terminal has open too: that
+                        // would start another copy of it.
+                        visible: composer.text.trim().length > 0 && !pane.inTerminal
                         text: qsTr("Tell it now")
                         ToolTip.visible: hovered
                         ToolTip.text: qsTr("Stop this reply and send what you wrote right away")
@@ -1130,7 +1204,7 @@ Rectangle {
                 Flow {
                     Layout.fillWidth: true
                     spacing: 6
-                    visible: pane.hasChat && !transcript.isAgent && !chat.running && composer.length === 0
+                    visible: pane.hasChat && !transcript.isAgent && !chat.running && !pane.inTerminal && composer.length === 0
                              && pane.attachments.length === 0 && transcript.count > 0
                              && transcript.get(transcript.count - 1).kind === "assistant"
                     // Short labels keep them on one line; the full
@@ -1157,7 +1231,7 @@ Rectangle {
                 Flow {
                     Layout.fillWidth: true
                     spacing: 6
-                    visible: pane.attachments.length > 0
+                    visible: pane.attachments.length > 0 && !pane.answerInTerminal
                     Repeater {
                         model: pane.attachments
                         delegate: Rectangle {
@@ -1208,6 +1282,7 @@ Rectangle {
 
                 RowLayout {
                     Layout.fillWidth: true
+                    visible: !pane.answerInTerminal
                     spacing: Style.gap
 
                     ScrollView {
@@ -1222,6 +1297,7 @@ Rectangle {
                             readonly property string hint: !hasChatOrFolder ? qsTr("Pick a chat first")
                                            : transcript.isAgent ? qsTr("Helpers can't take messages")
                                            : pane.terminalWorking ? qsTr("Tell it… (it gets this at its next step)")
+                                           : pane.noteCantLand ? qsTr("Write here, then copy it")
                                            : pane.canAnswer ? qsTr("Why not, or what to do instead (then Deny)")
                                            : chat.running ? qsTr("Write the next message. It waits its turn.")
                                            : qsTr("Write a message to Claude")
@@ -1441,7 +1517,7 @@ Rectangle {
                         Layout.alignment: Qt.AlignBottom
                         Layout.bottomMargin: 2
                         primary: true
-                        text: qsTr("Send")
+                        text: pane.noteCantLand ? qsTr("Copy and show terminal") : qsTr("Send")
                         enabled: (composer.text.trim() !== "" || pane.attachments.length > 0) && composer.enabled
                         ToolTip.visible: hovered && chat.running
                         ToolTip.text: qsTr("Claude is busy, so this waits its turn.")
@@ -1453,6 +1529,7 @@ Rectangle {
                 // when the pane is narrow rather than running off the edge.
                 Flow {
                     Layout.fillWidth: true
+                    visible: !pane.answerInTerminal
                     spacing: Style.gap
 
                     // The mode as a word with a ▾. Bypass is in the

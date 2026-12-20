@@ -41,6 +41,7 @@ class Transcript : public QAbstractListModel {
     //   lastMs      qint64, time of the newest call (ms since epoch)
     //   lastReason  the reason of the newest call (see ReasonRole)
     //   active      bool, the newest call has no result yet (being edited)
+    //   added, removed  int, lines over all its calls that worked
     Q_PROPERTY(QVariantList fileSummary READ fileSummary NOTIFY workChanged)
     // Claude's newest to-do list (from the latest TodoWrite call), in order:
     //   content, activeForm (present-tense text), status
@@ -157,6 +158,12 @@ public:
     // used a tool. While the newest turn still runs its last text may not
     // be final, so pass newestDone false then and it stays empty.
     Q_INVOKABLE QVariantMap turnChanges(int row, bool newestDone = true) const;
+    // The chat's steps for replaying it on the map, in order: each prompt
+    // and each tool call (to-do updates left out):
+    //   row, kind ("prompt" | "read" | "edit" | "run" | "other"), words
+    //   (plain: "Editing app.ts"; a prompt's text), path (file, or ""),
+    //   images, timeMs, added, removed, isError, done
+    Q_INVOKABLE QVariantList replaySteps() const;
     // Every picture in the chat, in order, each once (for the viewer).
     Q_INVOKABLE QStringList allImages() const;
     // Where pasted pictures are saved (tests point it elsewhere).

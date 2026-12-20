@@ -46,6 +46,9 @@ struct Tail {
     // Up to three local pictures from this turn, oldest first: ones Claude
     // read (its screenshots) or named in its words or a command's output.
     QStringList images;
+    // The newest file a step in this turn read or changed (absolute), for
+    // the map's marker; "" when it hasn't touched one yet.
+    QString lastPath;
 };
 
 // Reads the last `bytes` of a log.

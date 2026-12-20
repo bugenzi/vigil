@@ -369,6 +369,7 @@ Tail parse(const QByteArray &data) {
             const QString text = textsOf(content).join(' ').trimmed();
             if (prompt && !text.startsWith('<') && !text.contains("[Request interrupted")) {
                 tail.turn.clear();
+                tail.lastPath.clear();
                 stepAt.clear();
                 pictures.clear();
             }
@@ -379,6 +380,13 @@ Tail parse(const QByteArray &data) {
                     pictures << Images::pathsIn(b.value("text").toString(), cwd);
                 if (b.value("type").toString() != "tool_use")
                     continue;
+                // Where it is in the project: the newest file it touched.
+                const QJsonObject in = b.value("input").toObject();
+                QString path = in.value("file_path").toString();
+                if (path.isEmpty())
+                    path = in.value("notebook_path").toString();
+                if (!path.isEmpty())
+                    tail.lastPath = QDir::isAbsolutePath(path) || cwd.isEmpty() ? path : QDir(cwd).filePath(path);
                 stepAt.insert(b.value("id").toString(), tail.turn.size());
                 tail.turn << stepFrom(b.value("name").toString(), b.value("input").toObject());
             }

@@ -470,6 +470,17 @@ private slots:
 
     // ---- Project map ----------------------------------------------------
 
+    void agentsSayWhichFileTheyAreOn() {
+        const Activity::Tail tail = Activity::parse(
+            prompt("go") + tool("r", "Read", R"({"file_path":"src/a.ts"})") + result("r")
+            + tool("e", "Edit", R"({"file_path":"/w/demo/src/b.ts","old_string":"x","new_string":"y"})"));
+        QCOMPARE(tail.lastPath, QString("/w/demo/src/b.ts"));
+        const Activity::Tail before = Activity::parse(prompt("go") + tool("r", "Read", R"({"file_path":"src/a.ts"})"));
+        QCOMPARE(before.lastPath, QString("/w/demo/src/a.ts")); // relative to the chat's folder
+        const Activity::Tail fresh = Activity::parse(before.lastPath.isEmpty() ? QByteArray() : prompt("new turn"));
+        QCOMPARE(fresh.lastPath, QString());
+    }
+
     void treemapFillsTheSpaceWithoutOverlap() {
         const QList<double> weights{50, 25, 12, 8, 5};
         const QList<QRectF> r = ProjectMap::treemap(weights, 1.6);

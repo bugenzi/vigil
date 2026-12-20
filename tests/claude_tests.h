@@ -41,6 +41,32 @@ private slots:
         QCOMPARE(c.value("files").toList().value(0).toMap().value("name").toString(), QString("a.txt"));
     }
 
+    void replayStepsAndFileCounts() {
+        Transcript t;
+        const QByteArray lines[] = {
+            R"({"type":"user","message":{"role":"user","content":"Fix it"}})",
+            R"({"type":"assistant","message":{"content":[{"type":"tool_use","id":"r1","name":"Read","input":{"file_path":"/w/a.txt"}}]}})",
+            R"({"type":"assistant","message":{"content":[{"type":"tool_use","id":"e1","name":"Edit","input":{"file_path":"/w/a.txt","old_string":"x","new_string":"y\nz"}}]}})",
+            R"({"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"e1","content":"ok"}]}})",
+            R"({"type":"assistant","message":{"content":[{"type":"tool_use","id":"t1","name":"TodoWrite","input":{"todos":[]}}]}})",
+            R"({"type":"assistant","message":{"content":[{"type":"tool_use","id":"b1","name":"Bash","input":{"command":"npm test"}}]}})",
+            R"({"type":"assistant","message":{"content":[{"type":"text","text":"Done."}]}})",
+        };
+        for (const QByteArray &l : lines)
+            t.consumeLine(l);
+        const QVariantList steps = t.replaySteps();
+        QCOMPARE(steps.size(), 4); // prompt, read, edit, run; no to-do, no text
+        QCOMPARE(steps.at(0).toMap().value("kind").toString(), QString("prompt"));
+        QCOMPARE(steps.at(0).toMap().value("words").toString(), QString("Fix it"));
+        QCOMPARE(steps.at(1).toMap().value("words").toString(), QString("Reading a.txt"));
+        QCOMPARE(steps.at(2).toMap().value("kind").toString(), QString("edit"));
+        QCOMPARE(steps.at(2).toMap().value("path").toString(), QString("/w/a.txt"));
+        QCOMPARE(steps.at(3).toMap().value("words").toString(), QString("Running npm test"));
+        const QVariantMap file = t.fileSummary().value(0).toMap();
+        QCOMPARE(file.value("added").toInt(), 2);
+        QCOMPARE(file.value("removed").toInt(), 1);
+    }
+
     void transcriptParsesLog() {
         QTemporaryDir dir;
         const QString file = dir.path() + "/abc-123.jsonl";

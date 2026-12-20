@@ -251,7 +251,7 @@ QVariantList Transcript::fileSummary() const {
     // instead of being cached and kept in sync.
     struct Info {
         QString path;
-        int edits = 0, failed = 0, lastRow = 0;
+        int edits = 0, failed = 0, lastRow = 0, added = 0, removed = 0;
         bool created = false, active = false;
     };
     QList<Info> files;
@@ -273,6 +273,10 @@ QVariantList Transcript::fileSummary() const {
         ++f.edits;
         if (r.isError)
             ++f.failed;
+        else {
+            f.added += r.added;
+            f.removed += r.removed;
+        }
         f.lastRow = i;
         f.active = !r.done; // only the newest call decides
     }
@@ -289,7 +293,9 @@ QVariantList Transcript::fileSummary() const {
                            {"failed", f.failed},
                            {"lastMs", last.time.toMSecsSinceEpoch()},
                            {"lastReason", last.reason},
-                           {"active", f.active}};
+                           {"active", f.active},
+                           {"added", f.added},
+                           {"removed", f.removed}};
     }
     return out;
 }
@@ -313,6 +319,37 @@ QVariantMap Transcript::usage() const {
     u["contextLimit"] = model.contains("[1m]") ? 1000000 : 200000;
     u["turns"] = int(m_turnRows.size());
     return u;
+}
+
+QVariantList Transcript::replaySteps() const {
+    QVariantList out;
+    for (int i = 0; i < m_rows.size(); ++i) {
+        const Row &r = m_rows.at(i);
+        QString kind, words;
+        if (r.kind == "user") {
+            kind = "prompt";
+            words = Activity::oneLine(r.text, 160);
+        } else if (r.kind == "tool") {
+            QJsonObject in;
+            if (!r.filePath.isEmpty())
+                in["file_path"] = r.filePath;
+            else if (r.tool == "Bash")
+                in["command"] = r.command.isEmpty() ? r.summary : r.command;
+            else
+                in["description"] = r.summary;
+            words = Activity::describeStep(r.tool, in);
+            kind = isFileEditTool(r.tool) ? "edit" : r.tool == "Read" ? "read" : r.tool == "Bash" ? "run" : "other";
+            if (r.tool == "TodoWrite")
+                continue;
+        } else {
+            continue;
+        }
+        out << QVariantMap{{"row", i},           {"kind", kind},          {"words", words},
+                           {"path", r.filePath}, {"images", r.images},    {"timeMs", r.time.toMSecsSinceEpoch()},
+                           {"added", r.added},   {"removed", r.removed},  {"isError", r.isError},
+                           {"done", r.done}};
+    }
+    return out;
 }
 
 QStringList Transcript::allImages() const {

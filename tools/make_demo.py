@@ -196,7 +196,7 @@ os.makedirs(os.path.join(claude, "sessions"), exist_ok=True)
 for n, (sid, status) in enumerate([("33333333-cccc-4000-8000-000000000003", "busy"),
                                    ("44444444-dddd-4000-8000-000000000004", "busy"),
                                    ("77777777-aaaa-4000-8000-000000000007", "busy"),
-                                   ("88888888-bbbb-4000-8000-000000000008", "busy"),
+                                   ("88888888-bbbb-4000-8000-000000000008", "waiting"),
                                    ("22222222-bbbb-4000-8000-000000000002", "waiting")]):
     with open(os.path.join(claude, "sessions", "%d.json" % (1 + n)), "w") as f:
         json.dump({"pid": 1, "sessionId": sid, "status": status, "procStart": start}, f)

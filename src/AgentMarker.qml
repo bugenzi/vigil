@@ -24,7 +24,8 @@ Rectangle {
     border.width: 2
     border.color: waiting ? theme.attention : theme.accent
     x: point ? point.x + point.width - width - offset : 0
-    y: point ? point.y - height / 2 - offset : 0
+    // Stacked markers shift left only, so each stays on its file's row.
+    y: point ? point.y - height / 2 : 0
 
     Behavior on x {
         enabled: !marker.calm

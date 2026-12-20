@@ -70,15 +70,21 @@ FocusScope {
                      : qsTr("This chat has no steps to replay yet.");
         }
         const parts = [];
-        if (agents.length === 0)
+        const waiting = agents.filter(a => a.state === "waiting");
+        const working = agents.filter(a => a.state !== "waiting");
+        // What needs you comes first.
+        if (waiting.length === 1)
+            parts.push(qsTr("“%1” needs your OK.").arg(waiting[0].name));
+        else if (waiting.length > 1)
+            parts.push(qsTr("%n chats need your OK.", "", waiting.length));
+        if (working.length > 0) {
+            parts.push(qsTr("%n chats working in %1.", "", working.length).arg(projectName));
+            const first = working.find(a => a.doing);
+            if (first)
+                parts.push(qsTr("“%1” is %2.").arg(first.name).arg(first.doing.charAt(0).toLowerCase() + first.doing.slice(1)));
+        } else if (waiting.length === 0) {
             parts.push(qsTr("No chats working in %1 right now.").arg(projectName));
-        else
-            parts.push(qsTr("%n chats working in %1.", "", agents.length).arg(projectName));
-        const first = agents.find(a => a.doing) || agents[0];
-        if (first && first.doing)
-            parts.push(qsTr("“%1” is %2.").arg(first.name).arg(first.doing.charAt(0).toLowerCase() + first.doing.slice(1)));
-        else if (first && first.state === "waiting")
-            parts.push(qsTr("“%1” needs your OK.").arg(first.name));
+        }
         const n = Object.keys(touched).length;
         if (n > 0 && agents.length === 0)
             parts.push(qsTr("This chat changed %n files.", "", n));
@@ -128,7 +134,8 @@ FocusScope {
         const rows = rowsFor(i, capacityOf(block)).files;
         const at = rows.indexOf(path);
         const x = block.x * mapArea.width + 10;
-        const y = block.y * mapArea.height + (at >= 0 ? headerHeight + at * rowHeight + rowHeight / 2 : headerHeight / 2);
+        // + 3: blocks are inset 3 px (see the block delegate).
+        const y = block.y * mapArea.height + 3 + (at >= 0 ? headerHeight + at * rowHeight + rowHeight / 2 : headerHeight / 2);
         return { x: x, y: y, width: block.w * mapArea.width - 20 };
     }
 
@@ -308,15 +315,60 @@ FocusScope {
             }
         }
 
-        // What the marks mean, in words.
-        Text {
+        // What the marks mean: the very shapes the map draws, with words.
+        Flow {
             Layout.fillWidth: true
-            wrapMode: Text.Wrap
-            color: Style.dim
-            font.family: Style.uiFont
-            font.pixelSize: Style.small
-            text: qsTr("◌ working   ◆ needs your OK   ● changed, with lines +added −removed   ") + (view.truncated ? qsTr("· showing the first %1 files").arg(projectMap.fileCount) : "")
-            readonly property bool truncated: projectMap.truncated
+            spacing: Style.gap * 1.5
+            component Key: Row {
+                property alias text: keyText.text
+                default property alias shape: shapeSlot.data
+                spacing: 5
+                Item {
+                    id: shapeSlot
+                    width: childrenRect.width
+                    height: keyText.height
+                }
+                Text {
+                    id: keyText
+                    color: Style.dim
+                    font.family: Style.uiFont
+                    font.pixelSize: Style.small
+                }
+            }
+            Key {
+                text: qsTr("working")
+                InkSpinner {
+                    anchors.verticalCenter: parent.verticalCenter
+                    running: false
+                    size: Math.round(Style.small * 0.95)
+                    color: Style.text
+                }
+            }
+            Key {
+                text: qsTr("needs your OK")
+                InkMark {
+                    anchors.verticalCenter: parent.verticalCenter
+                    filled: true
+                    tone: theme.attention
+                    size: Math.round(Style.small * 0.75)
+                }
+            }
+            Key {
+                text: qsTr("changed, with lines +added −removed")
+                Text {
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: "●"
+                    color: Style.text
+                    font.pixelSize: Style.small
+                }
+            }
+            Text {
+                visible: projectMap.truncated
+                text: qsTr("showing the first %1 files").arg(projectMap.fileCount)
+                color: Style.dim
+                font.family: Style.uiFont
+                font.pixelSize: Style.small
+            }
         }
 
         // ---- The map ---------------------------------------------------
@@ -393,6 +445,9 @@ FocusScope {
                                 readonly property var mark: view.marks[modelData]
                                 readonly property bool picked: modelData === view.selected
                                 readonly property bool replayHere: replay.on && modelData === replay.path
+                                // A marker sits at the row's right end: keep the
+                                // name and counts clear of it.
+                                readonly property bool markerHere: replayHere || (!replay.on && view.agents.some(a => a.path === modelData))
                                 width: parent.width
                                 height: view.rowHeight
                                 radius: 3
@@ -402,7 +457,7 @@ FocusScope {
                                 RowLayout {
                                     anchors.fill: parent
                                     anchors.leftMargin: 4
-                                    anchors.rightMargin: 4
+                                    anchors.rightMargin: fileRow.markerHere ? Math.max(60, fileRow.width * 0.5) + 8 : 4
                                     spacing: 6
                                     Text {
                                         text: fileRow.mark ? "●" : ""

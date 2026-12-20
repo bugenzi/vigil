@@ -17,6 +17,10 @@ QtObject {
         property bool wrapDiff: true
         property bool sidebarOpen: true
         property real chatSplit: 0.55
+        // Less movement: no pulse on working chats, no sliding steps.
+        property bool reduceMotion: false
+        // The board's welcome was read and put away ("Got it").
+        property bool welcomeDone: false
         // Bumped when the defaults change, so old saved values move once.
         property int version: 0
 
@@ -305,9 +309,46 @@ QtObject {
         }
     }
 
+    // What a chat needs, from its map in sessions.sessions:
+    //   "waiting"   Claude asks to run something and waits for your OK
+    //   "yourturn"  Claude finished and you haven't looked yet
+    //   "working", "done", or "idle" (stopped or long quiet)
+    // A chat running here is working whatever its log says.
+    function chatState(s) {
+        if (!s)
+            return "idle";
+        if ((chat.runningIds || []).indexOf(s.id) >= 0)
+            return "working";
+        // Asking through Vigil's hook counts too, even before the log says so.
+        if (s.state === "waiting" || (steering.requests || {})[s.id])
+            return "waiting";
+        if (s.unread)
+            return "yourturn";
+        return s.state || "idle";
+    }
+    function chatStateWord(state) {
+        switch (state) {
+        case "waiting": return qsTr("Needs your OK");
+        case "yourturn": return qsTr("Your turn");
+        case "working": return qsTr("Working");
+        case "done": return qsTr("Done");
+        default: return "";
+        }
+    }
+    function needsYou(state) { return state === "waiting" || state === "yourturn" }
+
     function fileName(path) {
         const i = path.lastIndexOf("/");
         return i >= 0 ? path.slice(i + 1) : path;
+    }
+    // A chat's title cut to a short name for a marker: "Checkout button…".
+    function shortTitle(title) {
+        const t = (title || "").trim();
+        return t.length > 22 ? t.slice(0, 21).trim() + "…" : t;
+    }
+    // A local path as a file:// address, safe for names with # or spaces.
+    function fileUrl(path) {
+        return path ? "file://" + path.split("/").map(encodeURIComponent).join("/") : "";
     }
     // Markdown headings render far bigger than body text, which shouts and
     // breaks the reading rhythm. Turn them into bold lines of normal size,

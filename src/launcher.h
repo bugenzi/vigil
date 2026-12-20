@@ -1,6 +1,8 @@
 #pragma once
 
 #include <QObject>
+#include <QSet>
+#include <functional>
 #include <QVariantList>
 
 class QQuickTextDocument;
@@ -31,6 +33,13 @@ public:
     // Continues the chat in the real Claude Code CLI, in a terminal.
     Q_INVOKABLE bool resumeInTerminal(const QString &sessionId, const QString &directory, const QString &claude);
     Q_INVOKABLE void copy(const QString &text);
+    // Brings the terminal window running process `pid` (a claude in a
+    // terminal) to the front, on Hyprland. Returns false when no window
+    // holds it, for example inside tmux.
+    Q_INVOKABLE bool focusTerminal(qint64 pid);
+    // The nearest of `pid` and its parents that is one of `windowPids`, or
+    // 0; `parentOf` reads a process's parent. Public for tests.
+    static qint64 windowOwner(qint64 pid, const QSet<qint64> &windowPids, const std::function<qint64(qint64)> &parentOf);
 
     // Images for the message box. A picture on the clipboard is saved as a
     // PNG under ~/.cache/vigil/images (so Claude can read it from a path,

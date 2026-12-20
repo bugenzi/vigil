@@ -11,6 +11,9 @@
 
 #include <algorithm>
 
+#include "activity.h"
+#include "images.h"
+
 namespace {
 
 QString oneLine(QString s, int max) {
@@ -181,7 +184,7 @@ QPair<QVariantList, QVariantList> buildGraph(const Rows &rows, const QList<int> 
 
 } // namespace
 
-Transcript::Transcript(QObject *parent) : QAbstractListModel(parent) {
+Transcript::Transcript(QObject *parent) : QAbstractListModel(parent), m_imageCache(Images::defaultCacheDir()) {
     // Watching makes appends show up at once; the poll covers editors and
     // filesystems where the watch is dropped (e.g. the file is replaced).
     connect(&m_watcher, &QFileSystemWatcher::fileChanged, this, &Transcript::readMore);
@@ -198,7 +201,7 @@ QHash<int, QByteArray> Transcript::roleNames() const {
             {ToolRole, "tool"},       {SummaryRole, "summary"}, {FilePathRole, "filePath"},
             {OldTextRole, "oldText"}, {NewTextRole, "newText"}, {ResultRole, "result"},
             {IsErrorRole, "isError"}, {DoneRole, "done"},       {UuidRole, "uuid"},
-            {ReasonRole, "reason"}};
+            {ReasonRole, "reason"},   {ImagesRole, "images"}};
 }
 
 QVariant Transcript::data(const QModelIndex &index, int role) const {
@@ -219,6 +222,7 @@ QVariant Transcript::data(const QModelIndex &index, int role) const {
     case DoneRole: return r.done;
     case UuidRole: return r.uuid;
     case ReasonRole: return r.reason;
+    case ImagesRole: return r.images;
     }
     return {};
 }
@@ -247,7 +251,7 @@ QVariantList Transcript::fileSummary() const {
     // instead of being cached and kept in sync.
     struct Info {
         QString path;
-        int edits = 0, failed = 0, lastRow = 0;
+        int edits = 0, failed = 0, lastRow = 0, added = 0, removed = 0;
         bool created = false, active = false;
     };
     QList<Info> files;
@@ -269,6 +273,10 @@ QVariantList Transcript::fileSummary() const {
         ++f.edits;
         if (r.isError)
             ++f.failed;
+        else {
+            f.added += r.added;
+            f.removed += r.removed;
+        }
         f.lastRow = i;
         f.active = !r.done; // only the newest call decides
     }
@@ -285,7 +293,9 @@ QVariantList Transcript::fileSummary() const {
                            {"failed", f.failed},
                            {"lastMs", last.time.toMSecsSinceEpoch()},
                            {"lastReason", last.reason},
-                           {"active", f.active}};
+                           {"active", f.active},
+                           {"added", f.added},
+                           {"removed", f.removed}};
     }
     return out;
 }
@@ -311,6 +321,77 @@ QVariantMap Transcript::usage() const {
     return u;
 }
 
+QVariantList Transcript::replaySteps() const {
+    QVariantList out;
+    for (int i = 0; i < m_rows.size(); ++i) {
+        const Row &r = m_rows.at(i);
+        QString kind, words;
+        if (r.kind == "user") {
+            kind = "prompt";
+            words = Activity::oneLine(r.text, 160);
+        } else if (r.kind == "tool") {
+            QJsonObject in;
+            if (!r.filePath.isEmpty())
+                in["file_path"] = r.filePath;
+            else if (r.tool == "Bash")
+                in["command"] = r.command.isEmpty() ? r.summary : r.command;
+            else
+                in["description"] = r.summary;
+            words = Activity::describeStep(r.tool, in);
+            kind = isFileEditTool(r.tool) ? "edit" : r.tool == "Read" ? "read" : r.tool == "Bash" ? "run" : "other";
+            if (r.tool == "TodoWrite")
+                continue;
+        } else {
+            continue;
+        }
+        out << QVariantMap{{"row", i},           {"kind", kind},          {"words", words},
+                           {"path", r.filePath}, {"images", r.images},    {"timeMs", r.time.toMSecsSinceEpoch()},
+                           {"added", r.added},   {"removed", r.removed},  {"isError", r.isError},
+                           {"done", r.done}};
+    }
+    return out;
+}
+
+QStringList Transcript::allImages() const {
+    QStringList out;
+    for (const Row &r : m_rows)
+        for (const QString &p : r.images)
+            if (!out.contains(p))
+                out << p;
+    return out;
+}
+
+QVariantMap Transcript::turnChanges(int row, bool newestDone) const {
+    if (row < 0 || row >= m_rows.size() || m_rows.at(row).kind != "assistant")
+        return {};
+    const int turn = m_rowTurn.value(row);
+    if (!newestDone && turn == m_turnRows.size())
+        return {};
+    // Only Claude's last words in the turn carry the note.
+    for (int i = row + 1; i < m_rows.size() && m_rowTurn.at(i) == turn; ++i)
+        if (m_rows.at(i).kind == "assistant" || m_rows.at(i).kind == "tool")
+            return {};
+    QList<Activity::Step> steps;
+    for (int i = row; i >= 0 && m_rowTurn.at(i) == turn; --i) {
+        const Row &r = m_rows.at(i);
+        if (r.kind != "tool")
+            continue;
+        Activity::Step s;
+        s.tool = r.tool;
+        s.path = r.filePath;
+        s.command = r.command;
+        s.added = r.added;
+        s.removed = r.removed;
+        s.done = r.done;
+        s.isError = r.isError;
+        s.result = r.result;
+        steps.prepend(s);
+    }
+    if (steps.isEmpty())
+        return {};
+    return Activity::summarize(steps);
+}
+
 QVariantList Transcript::fileEdits(const QString &path) const {
     QVariantList out;
     for (int i = 0; i < m_rows.size(); ++i) {
@@ -321,6 +402,7 @@ QVariantList Transcript::fileEdits(const QString &path) const {
                            {"timeMs", r.time.toMSecsSinceEpoch()},
                            {"tool", r.tool},
                            {"reason", r.reason},
+                           {"images", r.images},
                            {"oldText", r.oldText},
                            {"newText", r.newText},
                            {"done", r.done},
@@ -500,6 +582,7 @@ void Transcript::consumeLine(const QByteArray &line) {
         } else {
             row.kind = "user";
             row.text = text;
+            row.images = Images::pathsIn(text, m_cwd);
         }
         addRow(row);
         if (row.kind == "user") {
@@ -518,6 +601,7 @@ void Transcript::consumeLine(const QByteArray &line) {
             userText(content.toString());
             return;
         }
+        QStringList pasted;
         for (const QJsonValue &v : content.toArray()) {
             const QJsonObject b = v.toObject();
             const QString bt = b.value("type").toString();
@@ -526,9 +610,26 @@ void Transcript::consumeLine(const QByteArray &line) {
                 if (row < 0)
                     continue;
                 Row &r = m_rows[row];
-                r.result = resultText(b.value("content")).left(3000);
+                const QString full = resultText(b.value("content"));
+                r.result = full.left(3000);
                 r.isError = b.value("is_error").toBool();
                 r.done = true;
+                r.images.clear();
+                if (!r.isError) {
+                    if (r.tool == "Read" && Images::usable(r.filePath))
+                        r.images << r.filePath;
+                    for (const QJsonValue &c : b.value("content").toArray())
+                        if (r.images.isEmpty() && c.toObject().value("type").toString() == "image") {
+                            const QString saved = Images::fromBlock(c.toObject(), m_imageCache);
+                            if (!saved.isEmpty())
+                                r.images << saved;
+                        }
+                    // Commands and other tools may say where they saved one.
+                    static const QSet<QString> quiet{"Read", "Grep", "Glob", "Edit", "MultiEdit", "Write",
+                                                     "NotebookEdit", "TodoWrite", "Task", "Agent"};
+                    if (r.images.isEmpty() && !quiet.contains(r.tool))
+                        r.images = Images::pathsIn(full.left(20000), m_cwd);
+                }
                 if (!bulk) {
                     emit dataChanged(index(row), index(row));
                     if (isFileEditTool(r.tool) || r.tool == "Read")
@@ -536,7 +637,25 @@ void Transcript::consumeLine(const QByteArray &line) {
                 }
             } else if (bt == "text") {
                 userText(b.value("text").toString());
+            } else if (bt == "image") {
+                const QString saved = Images::fromBlock(b, m_imageCache);
+                if (!saved.isEmpty() && pasted.size() < Images::kMaxPerRow)
+                    pasted << saved;
             }
+        }
+        // Pictures pasted with a prompt join that prompt's row.
+        if (!pasted.isEmpty()) {
+            if (m_rows.isEmpty() || m_rows.last().kind != "user" || m_rows.last().uuid != uuid) {
+                Row row;
+                row.time = time;
+                row.uuid = uuid;
+                row.kind = "user";
+                row.text = tr("(a picture)");
+                addRow(row);
+            }
+            m_rows.last().images << pasted;
+            if (!bulk)
+                emit dataChanged(index(int(m_rows.size()) - 1), index(int(m_rows.size()) - 1));
         }
         return;
     }
@@ -589,6 +708,8 @@ void Transcript::consumeLine(const QByteArray &line) {
                 continue;
             row.kind = bt == "text" ? "assistant" : "thinking";
             if (bt == "text")
+                row.images = Images::pathsIn(row.text, m_cwd);
+            if (bt == "text")
                 m_lastReason = reasonFrom(row.text);
         } else if (bt == "tool_use") {
             const QJsonObject in = b.value("input").toObject();
@@ -640,8 +761,14 @@ void Transcript::consumeLine(const QByteArray &line) {
             } else if (row.tool == "NotebookEdit") {
                 row.newText = in.value("new_source").toString().left(4000);
             }
-            if (isFileEditTool(row.tool))
+            if (isFileEditTool(row.tool)) {
                 addTouched(row.filePath);
+                const Activity::Step step = Activity::stepFrom(row.tool, in);
+                row.added = step.added;
+                row.removed = step.removed;
+            }
+            if (row.tool == "Bash")
+                row.command = in.value("command").toString();
             if (row.tool == "TodoWrite") {
                 // TaskCreate/TaskUpdate (newer Claude Code) are not mapped: their
                 // ids only appear in free-text results, which is too fragile.

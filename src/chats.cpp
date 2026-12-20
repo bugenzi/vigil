@@ -29,6 +29,21 @@ QString Chats::error() const { return open() ? open()->error() : QString(); }
 qint64 Chats::startedAt() const { return open() ? open()->startedAt() : 0; }
 QStringList Chats::queued() const { return open() ? open()->queued() : QStringList(); }
 
+QStringList Chats::runningIds() const {
+    QStringList ids;
+    for (auto it = m_chats.cbegin(); it != m_chats.cend(); ++it)
+        if (it.value()->running() && !it.key().startsWith(QStringLiteral("new:")))
+            ids << it.key();
+    ids.sort();
+    return ids;
+}
+
+void Chats::setLiveCheck(Chat::LiveCheck check) {
+    m_liveCheck = std::move(check);
+    for (Chat *chat : std::as_const(m_chats))
+        chat->setLiveCheck(m_liveCheck);
+}
+
 void Chats::setPermissionMode(const QString &mode) { m_settings.setPermissionMode(mode); }
 void Chats::setModel(const QString &model) { m_settings.setModel(model); }
 void Chats::setEffort(const QString &effort) { m_settings.setEffort(effort); }
@@ -44,6 +59,7 @@ void Chats::applySettings(Chat *chat) const {
 Chat *Chats::create(const QString &key) {
     auto *chat = new Chat(this, m_claude);
     applySettings(chat);
+    chat->setLiveCheck(m_liveCheck);
     m_chats.insert(key, chat);
     const auto isOpen = [this, chat] { return chat == open(); };
     const auto changed = [this, isOpen] {
@@ -54,6 +70,7 @@ Chat *Chats::create(const QString &key) {
     connect(chat, &Chat::errorChanged, this, changed);
     connect(chat, &Chat::queueChanged, this, changed);
     connect(chat, &Chat::runningChanged, this, changed);
+    connect(chat, &Chat::runningChanged, this, &Chats::runningIdsChanged);
     connect(chat, &Chat::finished, this, [this, isOpen](bool ok) {
         if (isOpen())
             emit finished(ok);
@@ -70,6 +87,7 @@ Chat *Chats::create(const QString &key) {
             return;
         m_chats.remove(key);
         m_chats.insert(id, chat);
+        emit runningIdsChanged();
         // Only the chat on screen moves the window; one left behind just
         // shows up in the list. Until the window opens it, this stays the
         // new chat on screen, so a message typed meanwhile still joins it.
@@ -98,6 +116,22 @@ void Chats::send(const QString &sessionId, const QString &cwd, const QString &te
     emit currentStateChanged();
 }
 
+int Chats::startMany(const QString &cwd, const QStringList &prompts) {
+    int started = 0;
+    for (const QString &prompt : prompts) {
+        if (prompt.trimmed().isEmpty() || started == 3)
+            continue;
+        // Its own key, never the window's new chat, so none of them pulls
+        // the window along when it gets its id.
+        const QString key = QStringLiteral("new:%1").arg(++m_drafts);
+        create(key)->send(QString(), cwd, prompt.trimmed());
+        ++started;
+    }
+    if (started)
+        emit currentStateChanged();
+    return started;
+}
+
 void Chats::newChat() {
     if (m_draft.isEmpty())
         return;
@@ -108,6 +142,21 @@ void Chats::newChat() {
 void Chats::stop() {
     if (Chat *chat = open())
         chat->stop();
+}
+
+void Chats::stopSession(const QString &sessionId) {
+    if (Chat *chat = m_chats.value(sessionId))
+        chat->stop();
+}
+
+void Chats::steer(const QString &sessionId, const QString &cwd, const QString &text) {
+    Chat *chat = m_chats.value(sessionId);
+    if (!chat) {
+        send(sessionId, cwd, text);
+        return;
+    }
+    chat->steer(sessionId, cwd, text);
+    emit currentStateChanged();
 }
 
 void Chats::removeQueued(int index) {

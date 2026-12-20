@@ -43,7 +43,9 @@ Chat::Chat(QObject *parent, const QString &claude)
         // Like the CLI, messages typed while Claude worked go out in order
         // once it is done. After a stop or an error they wait, so the user
         // decides whether they still make sense.
-        if (ok && !m_queue.isEmpty())
+        const bool steering = m_steering;
+        m_steering = false;
+        if ((ok || steering) && !m_queue.isEmpty())
             startNext();
     });
 }
@@ -201,6 +203,13 @@ void Chat::start(const QString &sessionId, const QString &cwd, const QString &te
         emit sendFailed(text);
         return;
     }
+    // The one place a chat is resumed, so every way in (the box, quick
+    // replies, the board, Tell it now, the queue) obeys the same rule.
+    if (!sessionId.isEmpty() && m_liveCheck && m_liveCheck(sessionId)) {
+        setError(openInTerminalError());
+        emit sendFailed(text);
+        return;
+    }
     m_buffer.clear();
     m_stopping = false;
     m_process.setWorkingDirectory(cwd);
@@ -212,6 +221,10 @@ void Chat::start(const QString &sessionId, const QString &cwd, const QString &te
     emit runningChanged();
 }
 
+QString Chat::openInTerminalError() {
+    return tr("This chat is open in a terminal. Answer there.");
+}
+
 void Chat::stop() {
     if (!running())
         return;
@@ -221,6 +234,19 @@ void Chat::stop() {
         if (m_process.state() != QProcess::NotRunning)
             m_process.kill();
     });
+}
+
+void Chat::steer(const QString &sessionId, const QString &cwd, const QString &text) {
+    if (text.trimmed().isEmpty())
+        return;
+    if (!running()) {
+        send(sessionId, cwd, text);
+        return;
+    }
+    m_queue.prepend({sessionId.isEmpty() ? m_startedSession : sessionId, cwd.isEmpty() ? m_cwd : cwd, text});
+    emit queueChanged();
+    m_steering = true;
+    stop();
 }
 
 void Chat::consumeEvent(const QByteArray &line) {

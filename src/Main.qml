@@ -31,6 +31,11 @@ ApplicationWindow {
     // "chat" or "changes": which one shows in narrow mode, and which one
     // Tab and Ctrl+1/2 last moved to.
     property string view: "chat"
+    // "board": every chat as a card, by what it needs from you (the start
+    // page), or "chat": one chat and its changes. `vigil <folder>` starts
+    // on a chat.
+    property string page: startFolder ? "chat" : "board"
+    onPageChanged: markOpenSeen()
     property bool sidebarOpen: Style.settings.sidebarOpen
     // The graph filling the whole window (G, Esc to come back).
     property bool bigGraph: false
@@ -63,7 +68,13 @@ ApplicationWindow {
     // don't steal their keys.
     readonly property bool typing: activeFocusItem !== null && activeFocusItem.cursorPosition !== undefined
                                    && activeFocusItem.readOnly !== true
-    readonly property bool overlayOpen: help.opened || settingsPopup.opened || chatPane.dialogOpen
+    readonly property bool overlayOpen: help.opened || settingsPopup.opened || imageViewer.opened || chatPane.dialogOpen
+
+    // A picture, large. `list` is every picture to flip through (the open
+    // chat's when left out).
+    function showImage(path, list) {
+        imageViewer.show(path, list || transcript.allImages());
+    }
 
     // repo.path follows win.folder through RightPane, which falls back to
     // the repository of the files Claude edited when the folder has none.
@@ -81,7 +92,20 @@ ApplicationWindow {
         function onChanged() {
             win.pickStartChat();
             win.resolvePending();
+            win.markOpenSeen();
         }
+    }
+
+    // The chat on screen is read: what Claude says while you watch never
+    // shows up as "Your turn".
+    function markOpenSeen() {
+        if (page === "chat" && win.active && transcript.sessionId && !transcript.isAgent)
+            sessions.markSeen(transcript.sessionId);
+    }
+    onActiveChanged: markOpenSeen()
+    Connections {
+        target: transcript
+        function onLoaded() { win.markOpenSeen() }
     }
 
     // Each chat runs on its own; the open one is what the chat pane shows.
@@ -113,6 +137,41 @@ ApplicationWindow {
     Component.onCompleted: {
         reloadSkills();
         pickStartChat();
+        // Keyboard first: the board opens with its top card in focus.
+        if (page === "board")
+            Qt.callLater(boardPane.focusFirst);
+        // For screenshots: VIGIL_SHOW_IMAGE=<n> opens the open chat's nth
+        // picture (1 is the first) in the viewer.
+        if (devOpen === "fleet")
+            Qt.callLater(() => boardPane.openFleet(folder));
+        // VIGIL_OPEN=chat:<session id> opens that chat.
+        if (devOpen.startsWith("chat:")) {
+            const s = sessions.find(devOpen.slice(5));
+            if (s.file)
+                Qt.callLater(() => win.openChat(s.file, s.cwd));
+        }
+        // VIGIL_OPEN=map, or replay:<step>, shows the map in big view.
+        // tell:<file> picks that file (relative to the project) and opens
+        // the tell box, as if you pressed t on it.
+        if (devOpen === "map" || devOpen.startsWith("replay") || devOpen.startsWith("tell:"))
+            Qt.callLater(() => {
+                rightPane.showGraph();
+                bigGraph = true;
+                if (devOpen.startsWith("replay"))
+                    Qt.callLater(() => rightPane.mapView.startReplay(parseInt(devOpen.split(":")[1] || "0")));
+                if (devOpen.startsWith("tell:"))
+                    Qt.callLater(() => {
+                        const map = rightPane.mapView;
+                        map.selected = map.root + "/" + devOpen.slice(5);
+                        map.tell();
+                    });
+            });
+        if (devShowImage > 0)
+            Qt.callLater(() => {
+                const all = transcript.allImages();
+                if (all.length)
+                    showImage(all[Math.min(devShowImage, all.length) - 1], all);
+            });
     }
 
     function pickStartChat() {
@@ -129,7 +188,14 @@ ApplicationWindow {
                 }
             }
         }
-        openChat(pick.file, pick.cwd);
+        // Loaded behind the board, so Ctrl+H or a click shows it at once;
+        // `vigil <folder>` opens it on screen.
+        if (startFolder)
+            openChat(pick.file, pick.cwd);
+        else {
+            folder = pick.cwd || folder;
+            transcript.load(pick.file);
+        }
     }
 
     function resolvePending() {
@@ -144,6 +210,7 @@ ApplicationWindow {
     }
 
     function openChat(file, cwd) {
+        page = "chat";
         if (cwd)
             folder = cwd;
         if (file !== transcript.file)
@@ -153,10 +220,22 @@ ApplicationWindow {
     }
 
     function newChat() {
+        page = "chat";
         chat.newChat();
         transcript.load("");
         view = "chat";
         chatPane.focusComposer();
+    }
+    // A new chat in another project (from the board).
+    function newChatIn(cwd) {
+        if (cwd)
+            folder = cwd;
+        newChat();
+    }
+    function showBoard() {
+        page = "board";
+        bigGraph = false;
+        boardPane.focusFirst();
     }
 
     // Shows one file's story in the work log, switching to the right pane
@@ -183,6 +262,13 @@ ApplicationWindow {
         rightPane.focusList();
     }
     function cyclePane() {
+        if (page === "board") {
+            if (sidebar.activeFocusInside || !sidebarOpen)
+                boardPane.focusFirst();
+            else
+                sidebar.focusList();
+            return;
+        }
         if (sidebar.activeFocusInside)
             focusChat();
         else if (chatPane.activeFocusInside)
@@ -220,10 +306,29 @@ ApplicationWindow {
     Shortcut {
         sequence: "G"
         context: Qt.ApplicationShortcut
-        enabled: !win.typing && !win.overlayOpen
+        enabled: !win.typing && !win.overlayOpen && win.page === "chat"
         onActivated: {
             rightPane.showGraph();
             win.bigGraph = !win.bigGraph;
+        }
+    }
+    Shortcut {
+        sequence: "Ctrl+H"
+        context: Qt.ApplicationShortcut
+        onActivated: win.page === "board" && transcript.file ? win.page = "chat" : win.showBoard()
+    }
+    Shortcut {
+        sequence: "Ctrl+N"
+        context: Qt.ApplicationShortcut
+        onActivated: win.newChat()
+    }
+    Shortcut {
+        sequence: "Ctrl+Shift+N"
+        context: Qt.ApplicationShortcut
+        enabled: !win.overlayOpen
+        onActivated: {
+            win.showBoard();
+            boardPane.openFleet(win.folder);
         }
     }
     Shortcut {
@@ -291,6 +396,11 @@ ApplicationWindow {
                 win.bigGraph = false;
                 return;
             }
+            // On the board: out of a card's box, back to the card.
+            if (win.page === "board") {
+                boardPane.leaveBox();
+                return;
+            }
             if (!win.typing && rightPane.clearGraphSelection())
                 return;
             if (win.typing) {
@@ -300,7 +410,10 @@ ApplicationWindow {
                     rightPane.focusList();
                 else
                     sidebar.focusList();
+                return;
             }
+            // Nothing else to close: back to the board.
+            win.showBoard();
         }
     }
 
@@ -321,6 +434,7 @@ ApplicationWindow {
                 Layout.preferredWidth: win.sidebarOpen ? Style.sidebarWidth : 0
                 visible: win.sidebarOpen
                 onOpenRequested: (file, cwd) => win.openChat(file, cwd)
+                onBoardRequested: win.showBoard()
                 onHelpRequested: help.open()
                 onSettingsRequested: settingsPopup.open()
             }
@@ -341,7 +455,7 @@ ApplicationWindow {
                 Rectangle {
                     Layout.fillWidth: true
                     Layout.preferredHeight: visible ? switchRow.implicitHeight + 16 : 0
-                    visible: win.narrow
+                    visible: win.narrow && win.page === "chat"
                     color: Style.panel
 
                     RowLayout {
@@ -382,10 +496,20 @@ ApplicationWindow {
                     message: launcher.error
                 }
 
+                BoardPane {
+                    id: boardPane
+                    Layout.fillWidth: true
+                    Layout.fillHeight: true
+                    visible: win.page === "board"
+                    onOpenRequested: (file, cwd) => win.openChat(file, cwd)
+                    onNewChatRequested: cwd => win.newChatIn(cwd)
+                }
+
                 SplitView {
                     id: split
                     Layout.fillWidth: true
                     Layout.fillHeight: true
+                    visible: win.page === "chat"
                     orientation: Qt.Horizontal
 
                     handle: Rectangle {
@@ -460,6 +584,10 @@ ApplicationWindow {
 
     HelpOverlay {
         id: help
+    }
+
+    ImageViewer {
+        id: imageViewer
     }
 
     SettingsPopup {

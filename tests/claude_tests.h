@@ -19,6 +19,54 @@ class ClaudeTests : public QObject {
     Q_OBJECT
 
 private slots:
+    void lastReplyOfATurnSaysWhatChanged() {
+        Transcript t;
+        const QByteArray lines[] = {
+            R"({"type":"user","message":{"role":"user","content":"Fix it"}})",
+            R"({"type":"assistant","message":{"content":[{"type":"text","text":"Looking."}]}})",
+            R"({"type":"assistant","message":{"content":[{"type":"tool_use","id":"e1","name":"Edit","input":{"file_path":"/w/a.txt","old_string":"x","new_string":"y\nz"}}]}})",
+            R"({"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"e1","content":"ok"}]}})",
+            R"({"type":"assistant","message":{"content":[{"type":"tool_use","id":"b1","name":"Bash","input":{"command":"bin/test"}}]}})",
+            R"({"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"b1","content":"12 passed"}]}})",
+            R"({"type":"assistant","message":{"content":[{"type":"text","text":"Fixed."}]}})",
+            R"({"type":"user","message":{"role":"user","content":"Thanks"}})",
+        };
+        for (const QByteArray &l : lines)
+            t.consumeLine(l);
+        // Rows: prompt, Looking., Edit, Bash, Fixed., prompt.
+        QVERIFY(t.turnChanges(1).isEmpty()); // not the last words
+        const QVariantMap c = t.turnChanges(4);
+        // ("1 file" or "1 files" depends on whether a translation is loaded.)
+        QVERIFY(c.value("words").toString().endsWith(QString::fromUtf8("(+2 −1). Tests passed (12 passed).")));
+        QCOMPARE(c.value("files").toList().value(0).toMap().value("name").toString(), QString("a.txt"));
+    }
+
+    void replayStepsAndFileCounts() {
+        Transcript t;
+        const QByteArray lines[] = {
+            R"({"type":"user","message":{"role":"user","content":"Fix it"}})",
+            R"({"type":"assistant","message":{"content":[{"type":"tool_use","id":"r1","name":"Read","input":{"file_path":"/w/a.txt"}}]}})",
+            R"({"type":"assistant","message":{"content":[{"type":"tool_use","id":"e1","name":"Edit","input":{"file_path":"/w/a.txt","old_string":"x","new_string":"y\nz"}}]}})",
+            R"({"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"e1","content":"ok"}]}})",
+            R"({"type":"assistant","message":{"content":[{"type":"tool_use","id":"t1","name":"TodoWrite","input":{"todos":[]}}]}})",
+            R"({"type":"assistant","message":{"content":[{"type":"tool_use","id":"b1","name":"Bash","input":{"command":"npm test"}}]}})",
+            R"({"type":"assistant","message":{"content":[{"type":"text","text":"Done."}]}})",
+        };
+        for (const QByteArray &l : lines)
+            t.consumeLine(l);
+        const QVariantList steps = t.replaySteps();
+        QCOMPARE(steps.size(), 4); // prompt, read, edit, run; no to-do, no text
+        QCOMPARE(steps.at(0).toMap().value("kind").toString(), QString("prompt"));
+        QCOMPARE(steps.at(0).toMap().value("words").toString(), QString("Fix it"));
+        QCOMPARE(steps.at(1).toMap().value("words").toString(), QString("Reading a.txt"));
+        QCOMPARE(steps.at(2).toMap().value("kind").toString(), QString("edit"));
+        QCOMPARE(steps.at(2).toMap().value("path").toString(), QString("/w/a.txt"));
+        QCOMPARE(steps.at(3).toMap().value("words").toString(), QString("Running npm test"));
+        const QVariantMap file = t.fileSummary().value(0).toMap();
+        QCOMPARE(file.value("added").toInt(), 2);
+        QCOMPARE(file.value("removed").toInt(), 1);
+    }
+
     void transcriptParsesLog() {
         QTemporaryDir dir;
         const QString file = dir.path() + "/abc-123.jsonl";
@@ -582,6 +630,64 @@ private slots:
         QCOMPARE(readFile(dir.path() + "/sent.txt"), QByteArray("for a in chat-a\n"));
     }
 
+    // Issue #14: every way of sending into a chat that is open in a
+    // terminal is refused, so no second copy starts; the words come back.
+    void aChatOpenInATerminalIsNeverResumed() {
+        QTemporaryDir dir;
+        const QString script = fakeSlowClaude(dir);
+        QSet<QString> inTerminal{"term"};
+        Chats chats(nullptr, script);
+        chats.setLiveCheck([&](const QString &id) { return inTerminal.contains(id); });
+        QSignalSpy failed(&chats, &Chats::sendFailed);
+
+        chats.setCurrent("term");
+        chats.send("term", dir.path(), "reply");
+        QVERIFY(!chats.running());
+        QCOMPARE(failed.count(), 1);
+        QCOMPARE(failed.first().first().toString(), QString("reply"));
+        QCOMPARE(chats.error(), Chat::openInTerminalError());
+        // Tell it now and the board's steer take the same road.
+        chats.steer("term", dir.path(), "change course");
+        QVERIFY(!chats.running());
+        QCOMPARE(failed.count(), 2);
+
+        // A chat that is not on screen keeps the words in its queue.
+        chats.setCurrent("other");
+        chats.send("term", dir.path(), "from the board");
+        QVERIFY(chats.runningIds().isEmpty());
+        chats.setCurrent("term");
+        QCOMPARE(chats.queued(), QStringList{"from the board"});
+
+        // New chats (the fleet too) are never blocked: they resume nothing.
+        QCOMPARE(chats.startMany(dir.path(), {"one"}), 1);
+
+        // Once the terminal closes, the queued words go through as usual.
+        QTRY_VERIFY(chats.runningIds().isEmpty());
+        inTerminal.clear();
+        chats.sendQueued();
+        QVERIFY(chats.running());
+        QTRY_VERIFY(!chats.running());
+        QVERIFY(readFile(dir.path() + "/sent.txt").contains("from the board in term"));
+        QVERIFY(!readFile(dir.path() + "/sent.txt").contains("reply in term"));
+    }
+
+    // A queued message waiting behind a running reply is checked again
+    // when its turn comes: a terminal may have opened the chat meanwhile.
+    void aQueuedMessageWaitsWhenATerminalOpensTheChat() {
+        QTemporaryDir dir;
+        bool inTerminal = false;
+        Chat chat(nullptr, fakeSlowClaude(dir));
+        chat.setLiveCheck([&](const QString &) { return inTerminal; });
+        QSignalSpy failed(&chat, &Chat::sendFailed);
+        chat.send("chat-a", dir.path(), "first");
+        chat.send("chat-a", dir.path(), "second");
+        QVERIFY(chat.running());
+        inTerminal = true;
+        QTRY_COMPARE(failed.count(), 1);
+        QVERIFY(!chat.running());
+        QCOMPARE(readFile(dir.path() + "/sent.txt"), QByteArray("first in chat-a\n"));
+    }
+
     void chatsKeepANewChatTogether() {
         QTemporaryDir dir;
         const QString script = fakeSlowClaude(dir);
@@ -605,6 +711,58 @@ private slots:
         QCOMPARE(started.count(), 1);
 
         QVERIFY(readFile(dir.path() + "/sent.txt").startsWith("first in " + id + "\nsecond in " + id + "\n"));
+    }
+
+    void aFleetStartsSeveralChatsAtOnce() {
+        QTemporaryDir dir;
+        Chats chats(nullptr, fakeSlowClaude(dir));
+        QSignalSpy started(&chats, &Chats::sessionStarted);
+        QSignalSpy ids(&chats, &Chats::runningIdsChanged);
+        // Blank ones are skipped, and four is one too many.
+        QCOMPARE(chats.startMany(dir.path(), {"fix the header", " ", "write tests", "update docs", "one more"}), 3);
+        // They run on their own: the window's new chat is untouched.
+        QVERIFY(!chats.running());
+        QTRY_COMPARE(chats.runningIds().size(), 3);
+        QTest::qWait(300);
+        QCOMPARE(started.count(), 0);
+        QTRY_VERIFY(chats.runningIds().isEmpty());
+        const QByteArray sent = readFile(dir.path() + "/sent.txt");
+        for (const char *p : {"fix the header in new-", "write tests in new-", "update docs in new-"})
+            QVERIFY2(sent.contains(p), p);
+        QVERIFY(!sent.contains("one more"));
+    }
+
+    void steeringStopsTheReplyAndSendsTheNewWordsFirst() {
+        QTemporaryDir dir;
+        const QString script = fakeSlowClaude(dir);
+        Chats chats(nullptr, script);
+        QSignalSpy ids(&chats, &Chats::runningIdsChanged);
+        chats.setCurrent("chat-a");
+        chats.send("chat-a", dir.path(), "write the long version");
+        chats.send("chat-a", dir.path(), "queued earlier");
+        QVERIFY(chats.runningIds().contains("chat-a"));
+        QVERIFY(ids.count() > 0);
+
+        // From the board: change course while it works.
+        chats.steer("chat-a", dir.path(), "make it short instead");
+        QTRY_VERIFY(!chats.running() && chats.queued().isEmpty());
+        QVERIFY(chats.runningIds().isEmpty());
+        // The stopped reply never finished; the new words went first, then
+        // what was already waiting.
+        QCOMPARE(readFile(dir.path() + "/sent.txt"),
+                 QByteArray("make it short instead in chat-a\nqueued earlier in chat-a\n"));
+    }
+
+    void stopSessionStopsAChatThatIsNotOpen() {
+        QTemporaryDir dir;
+        Chats chats(nullptr, fakeSlowClaude(dir));
+        chats.setCurrent("chat-a");
+        chats.send("chat-a", dir.path(), "work");
+        chats.setCurrent("chat-b");
+        chats.stopSession("chat-a");
+        QTRY_VERIFY(chats.runningIds().isEmpty());
+        QTest::qWait(400);
+        QCOMPARE(readFile(dir.path() + "/sent.txt"), QByteArray());
     }
 
 // moc stumbles over the quote-heavy raw strings below and then misses the

@@ -1,5 +1,7 @@
 #include "launcher.h"
 
+#include "activity.h"
+
 #include <QRegularExpression>
 
 #include <QClipboard>
@@ -94,6 +96,52 @@ bool Launcher::resumeInTerminal(const QString &sessionId, const QString &directo
     if (!sessionId.isEmpty())
         command << "--resume" << sessionId;
     return start(command, directory);
+}
+
+qint64 Launcher::windowOwner(qint64 pid, const QSet<qint64> &windowPids, const std::function<qint64(qint64)> &parentOf) {
+    for (int depth = 0; pid > 1 && depth < 32; ++depth) {
+        if (windowPids.contains(pid))
+            return pid;
+        pid = parentOf(pid);
+    }
+    return 0;
+}
+
+bool Launcher::focusTerminal(qint64 pid) {
+    if (pid <= 0)
+        return false;
+    QProcess clients;
+    clients.start("hyprctl", {"clients", "-j"});
+    if (!clients.waitForFinished(2000))
+        return false;
+    QHash<qint64, QString> addressOf;
+    QSet<qint64> pids;
+    for (const QJsonValue &v : QJsonDocument::fromJson(clients.readAllStandardOutput()).array()) {
+        const QJsonObject c = v.toObject();
+        const qint64 p = c.value("pid").toInteger();
+        pids.insert(p);
+        addressOf.insert(p, c.value("address").toString());
+    }
+    const qint64 owner = windowOwner(pid, pids, Activity::parentPid);
+    if (!owner)
+        return false;
+    const QString address = addressOf.value(owner);
+    // Hyprland with a Lua config takes Lua expressions; older ones take
+    // the classic dispatcher. Try the first, fall back to the second.
+    QProcess lua;
+    lua.start("hyprctl", {"dispatch", QString("hl.dsp.focus({ window = \"address:%1\" })").arg(address)});
+    lua.waitForFinished(2000);
+    // It answers "ok" when it focused the window. A window that just closed
+    // gets "warning: … window not found" with exit code 0, so check the words.
+    const QString out = QString::fromUtf8(lua.readAllStandardOutput() + lua.readAllStandardError()).trimmed();
+    if (lua.exitCode() == 0 && out == "ok")
+        return true;
+    if (out.contains("not found", Qt::CaseInsensitive))
+        return false;
+    QProcess classic;
+    classic.start("hyprctl", {"dispatch", "focuswindow", "address:" + address});
+    classic.waitForFinished(2000);
+    return classic.exitCode() == 0;
 }
 
 void Launcher::copy(const QString &text) {

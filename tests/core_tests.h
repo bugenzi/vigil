@@ -34,6 +34,16 @@ private slots:
         Theme theme(dir.path());
         QCOMPARE(theme.accent(), QString("#112233"));
         QCOMPARE(theme.accentForeground(), QString("white"));
+        // No yellow in the theme: a warm default.
+        QCOMPARE(theme.attention(), QString("#E5C07B"));
+    }
+
+    void themeReadsAttention() {
+        QTemporaryDir dir;
+        QDir(dir.path()).mkpath("theme");
+        write(dir.path() + "/theme/colors.toml", "accent = \"#112233\"\nbright_yellow = \"#000000\"\nyellow = \"#d9dbdc\"\n");
+        Theme theme(dir.path());
+        QCOMPARE(theme.attention(), QString("#d9dbdc"));
     }
 
     void translatorFallsBackToEnglish() {

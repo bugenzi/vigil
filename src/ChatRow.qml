@@ -17,6 +17,10 @@ Item {
     property string result: ""
     property bool isError: false
     property bool done: false
+    // Claude's last reply in a finished turn: what the turn changed.
+    property var changes: ({})
+    // Pictures in this row (paths), shown as thumbnails.
+    property var images: []
 
     height: loader.item ? loader.item.implicitHeight + gapBelow : 0
     // More air before a new speaker, less between tool steps.
@@ -57,6 +61,12 @@ Item {
                 SelectableText {
                     width: parent.width
                     text: row.body
+                }
+                ImageStrip {
+                    width: parent.width
+                    topPadding: 4
+                    paths: row.images
+                    onOpened: path => win.showImage(path)
                 }
             }
         }
@@ -158,6 +168,33 @@ Item {
                     width: parent.width
                     markdown: row.body
                 }
+                ImageStrip {
+                    width: parent.width
+                    topPadding: 4
+                    paths: row.images
+                    onOpened: path => win.showImage(path)
+                }
+                // A quiet note under the reply, set off by a thin line.
+                Item {
+                    visible: changeNote.visible
+                    width: parent.width
+                    height: changeNote.implicitHeight + Style.gap * 2
+                    Rectangle {
+                        x: 0
+                        y: Style.gap
+                        width: 1
+                        height: parent.height - Style.gap * 1.5
+                        color: Style.line
+                    }
+                    WhatChanged {
+                        id: changeNote
+                        x: 14
+                        y: Style.gap
+                        width: parent.width - 14
+                        changes: row.changes
+                        onFileClicked: path => win.showFile(path)
+                    }
+                }
             }
         }
     }
@@ -194,15 +231,30 @@ Item {
 
     Component {
         id: toolView
-        ToolCard {
-            tool: row.tool
-            summary: row.summary
-            filePath: row.filePath
-            oldText: row.oldText
-            newText: row.newText
-            result: row.result
-            isError: row.isError
-            done: row.done
+        // What the tool saw or made, as pictures, right under it: a
+        // screenshot shows up the moment its result lands.
+        Item {
+            implicitHeight: stepCard.implicitHeight + (stepPictures.visible ? stepPictures.implicitHeight + 4 : 0)
+            ToolCard {
+                id: stepCard
+                width: parent.width
+                tool: row.tool
+                summary: row.summary
+                filePath: row.filePath
+                oldText: row.oldText
+                newText: row.newText
+                result: row.result
+                isError: row.isError
+                done: row.done
+            }
+            ImageStrip {
+                id: stepPictures
+                y: stepCard.implicitHeight + 4
+                width: parent.width
+                leftPadding: 12
+                paths: row.images
+                onOpened: path => win.showImage(path)
+            }
         }
     }
 

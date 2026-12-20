@@ -8,6 +8,12 @@
         <file alias="ChangesPane.qml">ChangesPane.qml</file>
         <file alias="ChatPane.qml">ChatPane.qml</file>
         <file alias="ChatRow.qml">ChatRow.qml</file>
+        <file alias="WhatChanged.qml">WhatChanged.qml</file>
+        <file alias="FleetDialog.qml">FleetDialog.qml</file>
+        <file alias="ProjectMapView.qml">ProjectMapView.qml</file>
+        <file alias="AgentMarker.qml">AgentMarker.qml</file>
+        <file alias="ImageStrip.qml">ImageStrip.qml</file>
+        <file alias="ImageViewer.qml">ImageViewer.qml</file>
         <file alias="DiffLine.qml">DiffLine.qml</file>
         <file alias="DiffView.qml">DiffView.qml</file>
         <file alias="GraphCard.qml">GraphCard.qml</file>
@@ -36,6 +42,9 @@
         <file alias="DecodeText.qml">DecodeText.qml</file>
         <file alias="SectionLabel.qml">SectionLabel.qml</file>
         <file alias="InkMark.qml">InkMark.qml</file>
+        <file alias="StateTag.qml">StateTag.qml</file>
+        <file alias="BoardPane.qml">BoardPane.qml</file>
+        <file alias="BoardCard.qml">BoardCard.qml</file>
         <file alias="grain.png">grain.png</file>
         <file alias="i18n/en.json">i18n/en.json</file>
     </qresource>

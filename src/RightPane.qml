@@ -14,10 +14,12 @@ Rectangle {
 
     readonly property bool activeFocusInside: saved.tab === "git" ? changesPane.activeFocusInside
                                             : saved.tab === "graph" ? graph.activeFocus
+                                            : saved.tab === "map" ? projectMapView.activeFocus
                                             : saved.tab === "skills" ? skillsPane.activeFocusInside
                                             : workLog.activeFocusInside
     readonly property string tab: saved.tab
     readonly property alias graph: graph
+    readonly property alias mapView: projectMapView
 
     Settings {
         id: saved
@@ -41,16 +43,23 @@ Rectangle {
             changesPane.focusList();
         else if (saved.tab === "graph")
             graph.forceActiveFocus();
+        else if (saved.tab === "map")
+            projectMapView.forceActiveFocus();
         else if (saved.tab === "skills")
             skillsPane.focusList();
         else
             workLog.focusList();
     }
 
+    // The project map (G).
     function showGraph() {
-        saved.tab = "graph";
+        saved.tab = "map";
+        projectMapView.forceActiveFocus();
     }
+    // Esc: leaves the map's replay or clears its pick, then the links'.
     function clearGraphSelection() {
+        if (saved.tab === "map")
+            return projectMapView.leave();
         if (graph.selectedId === "")
             return false;
         graph.select("");
@@ -154,7 +163,8 @@ Rectangle {
                           ? qsTr("Git (%1)").arg(repo.files.length) : qsTr("Git") },
                     { key: "skills", label: skillsPane.usedSkills.length > 0
                           ? qsTr("Skills (%1)").arg(skillsPane.usedSkills.length) : qsTr("Skills") },
-                    { key: "graph", label: qsTr("Map") }
+                    { key: "map", label: qsTr("Map") },
+                    { key: "graph", label: qsTr("Links") }
                 ]
                 onPicked: key => saved.tab = key
             }
@@ -169,7 +179,8 @@ Rectangle {
         StackLayout {
             Layout.fillWidth: true
             Layout.fillHeight: true
-            currentIndex: saved.tab === "git" ? 2 : saved.tab === "graph" ? 0 : saved.tab === "skills" ? 3 : 1
+            currentIndex: saved.tab === "git" ? 2 : saved.tab === "graph" ? 0 : saved.tab === "skills" ? 3
+                          : saved.tab === "map" ? 4 : 1
 
             // The graph moves to a layer over the whole window in big view
             // and comes back here after, keeping its layout and selection.
@@ -177,7 +188,7 @@ Rectangle {
                 id: graphSlot
                 GraphView {
                     id: graph
-                    parent: win.bigGraph ? win.bigLayer : graphSlot
+                    parent: win.bigGraph && saved.tab === "graph" ? win.bigLayer : graphSlot
                     anchors.fill: parent
                     big: win.bigGraph
                     onBigRequested: on => win.bigGraph = on
@@ -194,6 +205,17 @@ Rectangle {
             }
             SkillsPane {
                 id: skillsPane
+            }
+            // The project map; it also moves over the window in big view.
+            Item {
+                id: mapSlot
+                ProjectMapView {
+                    id: projectMapView
+                    parent: win.bigGraph && saved.tab === "map" ? win.bigLayer : mapSlot
+                    anchors.fill: parent
+                    big: win.bigGraph
+                    onBigRequested: on => win.bigGraph = on
+                }
             }
         }
     }

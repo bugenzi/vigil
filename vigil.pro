@@ -5,11 +5,15 @@ TARGET = vigil
 TEMPLATE = app
 
 HEADERS += \
+    src/activity.h \
+    src/images.h \
+    src/projectmap.h \
     src/chat.h \
     src/chats.h \
     src/launcher.h \
     src/repo.h \
     src/sessions.h \
+    src/steering.h \
     src/theme.h \
     src/transcript.h \
     src/translator.h \
@@ -17,11 +21,15 @@ HEADERS += \
 
 SOURCES += \
     src/main.cpp \
+    src/activity.cpp \
+    src/images.cpp \
+    src/projectmap.cpp \
     src/chat.cpp \
     src/chats.cpp \
     src/launcher.cpp \
     src/repo.cpp \
     src/sessions.cpp \
+    src/steering.cpp \
     src/theme.cpp \
     src/transcript.cpp \
     src/translator.cpp \

@@ -91,6 +91,35 @@ Popup {
             onToggled: Style.settings.wrapDiff = checked
         }
 
+        CheckBox {
+            Layout.fillWidth: true
+            text: qsTr("Less movement on the board")
+            checked: Style.settings.reduceMotion
+            onToggled: Style.settings.reduceMotion = checked
+        }
+
+        SectionLabel {
+            Layout.fillWidth: true
+            Layout.topMargin: Style.gap
+            text: qsTr("Terminal chats")
+        }
+        CheckBox {
+            Layout.fillWidth: true
+            text: qsTr("Let Vigil stop, steer and answer chats in a terminal")
+            checked: steering.installed
+            onToggled: {
+                checked ? steering.install() : steering.uninstall();
+                checked = Qt.binding(() => steering.installed);
+            }
+        }
+        BodyText {
+            Layout.fillWidth: true
+            color: Style.dim
+            font.pixelSize: Style.small
+            text: steering.error ? steering.error
+                  : qsTr("Adds two hooks to ~/.claude/settings.json (a backup is kept): one for Stop and Tell it, one so you can Allow or Deny on the board. Unanswered requests go back to the terminal. Works for chats started after you turn it on. Turn it off to remove both.")
+        }
+
         BodyText {
             Layout.fillWidth: true
             color: Style.dim

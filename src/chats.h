@@ -25,6 +25,9 @@ class Chats : public QObject {
     Q_PROPERTY(QString effort READ effort WRITE setEffort NOTIFY settingsChanged)
     Q_PROPERTY(bool plainWords READ plainWords WRITE setPlainWords NOTIFY settingsChanged)
     Q_PROPERTY(QString claudePath READ claudePath CONSTANT)
+    // Session ids of every chat replying right now, open or not, so the
+    // chat list and the Now page can say "Working" for chats run here.
+    Q_PROPERTY(QStringList runningIds READ runningIds NOTIFY runningIdsChanged)
 
 public:
     // `claude` overrides the executable (tests pass a fake script).
@@ -46,6 +49,9 @@ public:
     bool plainWords() const { return m_settings.plainWords(); }
     void setPlainWords(bool on);
     QString claudePath() const { return m_claude; }
+    QStringList runningIds() const;
+    // Passed to every chat (see Chat::setLiveCheck).
+    void setLiveCheck(Chat::LiveCheck check);
 
     // Sends into the chat `sessionId`, or starts a new one when it is "".
     // Further messages typed into that new chat before its id is known
@@ -54,8 +60,16 @@ public:
     // The window moved to a fresh new chat. A new chat still starting keeps
     // going on its own, and the next message starts another.
     Q_INVOKABLE void newChat();
+    // A fleet: starts one new chat per prompt in `cwd`, side by side, at
+    // most three, each through your own claude. Blank prompts are skipped.
+    // The window stays where it is; the chats show up on the board.
+    // Returns how many started.
+    Q_INVOKABLE int startMany(const QString &cwd, const QStringList &prompts);
     // These act on the open chat.
     Q_INVOKABLE void stop();
+    // These act on any chat run here, open or not (from the board).
+    Q_INVOKABLE void stopSession(const QString &sessionId);
+    Q_INVOKABLE void steer(const QString &sessionId, const QString &cwd, const QString &text);
     Q_INVOKABLE void removeQueued(int index);
     Q_INVOKABLE void clearQueue();
     Q_INVOKABLE void sendQueued();
@@ -63,6 +77,7 @@ public:
 signals:
     void currentChanged();
     void currentStateChanged();
+    void runningIdsChanged();
     void settingsChanged();
     // The new chat on screen got its id, so the window can open it.
     void sessionStarted(const QString &sessionId);
@@ -78,6 +93,7 @@ private:
     void applySettings(Chat *chat) const;
 
     QString m_claude, m_current;
+    Chat::LiveCheck m_liveCheck;
     // Holds the settings every chat copies.
     Chat m_settings;
     // Keyed by session id; a new chat goes by "new:N" until its id arrives.

@@ -25,6 +25,20 @@ Popup {
     }
 
     readonly property var groups: [
+        { title: qsTr("Board"), keys: [
+            ["J  K  ←  →", qsTr("Next or previous card")],
+            ["↑  ↓", qsTr("Card above or below")],
+            ["Enter", qsTr("Open the whole chat")],
+            ["T", qsTr("Tell it: answer, or change its course")],
+            ["S", qsTr("Stop it")],
+            ["A", qsTr("Allow what it asks (Needs your OK)")],
+            ["D", qsTr("Deny it. T denies and tells it what to do instead")],
+            ["F",qsTr("Bring its terminal forward")],
+            ["Esc", qsTr("Leave the box, or go back to the board")],
+            ["Ctrl+H", qsTr("Board, or back to the open chat")],
+            ["Ctrl+N", qsTr("New chat")],
+            ["Ctrl+Shift+N", qsTr("Several chats at once, each with its own task")]
+        ] },
         { title: qsTr("Anywhere"), keys: [
             ["?", qsTr("Show or hide this help")],
             ["Ctrl+1", qsTr("Go to the chat")],
@@ -46,7 +60,18 @@ Popup {
         { title: qsTr("Chat"), keys: [
             ["J  K", qsTr("Scroll a little")],
             ["PgUp  PgDn", qsTr("Scroll a page")],
-            ["Home  End", qsTr("Go to the start or the latest")]
+            ["Home  End", qsTr("Go to the start or the latest")],
+            ["S", qsTr("Stop it while it works")],
+            ["T", qsTr("Write: answer, or tell it something")],
+            ["A  D", qsTr("Allow or Deny (Needs your OK)")],
+            ["F", qsTr("Bring its terminal forward")],
+            ["Esc", qsTr("Back to the board")]
+        ] },
+        { title: qsTr("Pictures"), keys: [
+            ["Click", qsTr("See a picture large")],
+            ["←  →", qsTr("Previous or next picture in the chat")],
+            ["O", qsTr("Open it in your picture viewer")],
+            ["Esc", qsTr("Close the picture")]
         ] },
         { title: qsTr("Writing"), keys: [
             ["Enter", qsTr("Send. While Claude works, it waits in a queue.")],

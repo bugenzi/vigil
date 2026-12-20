@@ -278,7 +278,7 @@ Rectangle {
             color: Style.dim
             text: search.text.trim()
                   ? qsTr("No chats match “%1”.").arg(search.text.trim())
-                  : qsTr("No Claude Code chats yet. Start one in a terminal with `claude`.")
+                  : qsTr("No chats yet. Start one with New chat, or run claude in a terminal.")
         }
 
         ListView {

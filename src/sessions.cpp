@@ -162,9 +162,9 @@ void Sessions::refresh() {
     QString error;
     QList<QFileInfo> files;
     QStringList dirs;
-    if (!root.exists()) {
-        error = tr("No Claude Code chats found (%1 does not exist).").arg(m_dir);
-    } else {
+    // No projects folder yet just means no chats yet (Claude Code makes it
+    // on the first chat): the list says so calmly, it is not an error.
+    if (root.exists()) {
         dirs << m_dir;
         const auto subdirs = root.entryInfoList(QDir::Dirs | QDir::NoDotAndDotDot);
         for (const QFileInfo &sub : subdirs) {

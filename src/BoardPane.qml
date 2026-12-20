@@ -110,8 +110,11 @@ Rectangle {
             parts.push(qsTr("%n working", "", working.length));
         if (today.length)
             parts.push(qsTr("%n done in the last day", "", today.length));
-        return parts.length ? parts.join("  ·  ") : qsTr("All quiet. Start a chat below.");
+        if (parts.length)
+            return parts.join("  ·  ");
+        return sessions.sessions.length ? qsTr("All quiet. Start a chat below.") : qsTr("No chats yet.");
     }
+    readonly property bool hasCards: needs.length + working.length + today.length > 0
 
     // Cards as wide as a comfortable reading line, as many as fit.
     readonly property int columns: Math.max(1, Math.floor((flick.width - 2 * Style.pad) / (Style.base * 26)))
@@ -213,6 +216,77 @@ Rectangle {
                     ToolTip.visible: hovered
                     ToolTip.text: qsTr("In %1 (Ctrl+N)").arg(Style.shortPath(win.folder || Style.home))
                     onClicked: board.newChatRequested(win.folder)
+                }
+            }
+
+            // ---- Welcome: what this is in two sentences, and the one choice
+            // worth making early. Stays while there are no chats at all.
+            Rectangle {
+                Layout.fillWidth: true
+                Layout.maximumWidth: Style.base * 46
+                visible: !Style.settings.welcomeDone || sessions.sessions.length === 0
+                implicitHeight: welcomeColumn.implicitHeight + Style.pad * 2
+                radius: Style.radius
+                color: Style.panel
+                border.width: 1
+                border.color: Style.line
+                ColumnLayout {
+                    id: welcomeColumn
+                    x: Style.pad
+                    y: Style.pad
+                    width: parent.width - Style.pad * 2
+                    spacing: Style.gap
+                    Text {
+                        text: qsTr("Welcome to Vigil")
+                        color: Style.text
+                        font.family: Style.uiFont
+                        font.pixelSize: Style.title
+                        font.weight: Font.Medium
+                    }
+                    BodyText {
+                        Layout.fillWidth: true
+                        text: qsTr("Every Claude Code chat on this computer shows here as a card. You can see what each one is doing, and stop it, steer it or answer it.")
+                    }
+                    BodyText {
+                        Layout.fillWidth: true
+                        visible: sessions.sessions.length === 0
+                        color: Style.dim
+                        text: qsTr("Press New chat, or run claude in a terminal. It shows up here by itself.")
+                    }
+                    // The hooks change a Claude Code file, so they are offered,
+                    // never assumed. The dialog says exactly what changes.
+                    ColumnLayout {
+                        Layout.fillWidth: true
+                        Layout.topMargin: Style.gap
+                        visible: !steering.installed
+                        spacing: 4
+                        Text {
+                            text: qsTr("Optional: terminal chats too")
+                            color: Style.text
+                            font.family: Style.uiFont
+                            font.pixelSize: Style.base
+                            font.weight: Font.DemiBold
+                        }
+                        BodyText {
+                            Layout.fillWidth: true
+                            color: Style.dim
+                            text: qsTr("Vigil can add two small hooks to Claude Code, so chats in a terminal can be stopped, steered, and allowed or denied from here. Nothing is ever allowed without you.")
+                        }
+                    }
+                    RowLayout {
+                        Layout.topMargin: Style.gap
+                        spacing: Style.gap
+                        QuietButton {
+                            visible: !steering.installed
+                            text: qsTr("Set up terminal chats…")
+                            onClicked: steeringDialog.open()
+                        }
+                        QuietButton {
+                            visible: !Style.settings.welcomeDone
+                            text: qsTr("Got it")
+                            onClicked: Style.settings.welcomeDone = true
+                        }
+                    }
                 }
             }
 
@@ -331,6 +405,7 @@ Rectangle {
             Text {
                 Layout.fillWidth: true
                 Layout.topMargin: Style.gap
+                visible: board.hasCards
                 text: qsTr("j k or arrows move  ·  Enter opens  ·  t tell it  ·  s stop  ·  f terminal  ·  ? all keys")
                 color: Style.faint
                 wrapMode: Text.Wrap

@@ -19,6 +19,8 @@ QtObject {
         property real chatSplit: 0.55
         // Less movement: no pulse on working chats, no sliding steps.
         property bool reduceMotion: false
+        // The board's welcome was read and put away ("Got it").
+        property bool welcomeDone: false
         // Bumped when the defaults change, so old saved values move once.
         property int version: 0
 

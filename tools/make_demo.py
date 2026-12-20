@@ -45,6 +45,38 @@ def edit(i, path, old, new):
     return tool(i, "Edit", {"file_path": path, "old_string": old, "new_string": new})
 
 
+def mock_screen(path, w, h, boxes):
+    """A made-up screenshot: a dark page with flat boxes (x, y, w, h, rgb)."""
+    import struct
+    import zlib
+    rows = []
+    for y in range(h):
+        row = bytearray(b"\x00")
+        for x in range(w):
+            c = (24, 26, 30)
+            for bx, by, bw, bh, rgb in boxes:
+                if bx <= x < bx + bw and by <= y < by + bh:
+                    c = rgb
+            row += bytes(c)
+        rows.append(bytes(row))
+
+    def chunk(kind, data):
+        return struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data) & 0xffffffff)
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path, "wb") as f:
+        f.write(b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", w, h, 8, 2, 0, 0, 0))
+                + chunk(b"IDAT", zlib.compress(b"".join(rows), 9)) + chunk(b"IEND", b""))
+    return path
+
+
+def phone(path, button_top):
+    """A phone-sized shop page: header, product, and the pay button."""
+    return mock_screen(path, 180, 320, [
+        (0, 0, 180, 28, (40, 44, 52)), (12, 44, 156, 110, (70, 76, 88)),
+        (12, 166, 110, 10, (120, 126, 136)), (12, 184, 80, 8, (90, 96, 106)),
+        (12, button_top, 156, 34, (210, 214, 218)), (12, 280, 156, 26, (52, 56, 64))])
+
+
 seen = {}
 
 
@@ -71,9 +103,15 @@ chat("shop-app", "11111111-aaaa-4000-8000-000000000001", "Checkout button does n
       edit(3, shop + "/src/Banner.css", "z-index: 10;", "z-index: 1;\npointer-events: none;"), result(3),
       tool(4, "Bash", {"command": "npm test", "description": "Run the tests"}),
       result(4, "Tests: 42 passed, 42 total"),
+      tool(5, "Bash", {"command": "npx playwright screenshot --device 'iPhone 13' localhost:3000/checkout screenshots/checkout-after.png"}),
+      result(5, "Capturing screenshot into screenshots/checkout-after.png"),
+      tool(6, "Read", {"file_path": shop + "/screenshots/checkout-after.png"}), result(6),
       said("Fixed it. The button sat under an invisible banner on small screens, so taps never reached it. "
-           "I moved the banner below it. Want me to add a test that taps it on a phone-sized screen?")],
+           "I moved the banner below it. Before: screenshots/checkout-before.png, after: screenshots/checkout-after.png. "
+           "Want me to add a test that taps it on a phone-sized screen?")],
      40)
+phone(os.path.join(shop, "screenshots", "checkout-before.png"), 262)
+phone(os.path.join(shop, "screenshots", "checkout-after.png"), 206)
 chat("api-server", "22222222-bbbb-4000-8000-000000000002", "Clean up old log files",
      ["Free up disk space, the logs folder is huge",
       tool(1, "Bash", {"command": "du -sh logs/*"}), result(1),

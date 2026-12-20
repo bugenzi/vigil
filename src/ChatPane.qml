@@ -40,6 +40,39 @@ Rectangle {
     property int noteTick: 0
     readonly property var note: (noteTick, inTerminal ? steering.pending(transcript.sessionId) : ({}))
 
+    // The same letters as on the board, while reading the chat (not typing).
+    function chatKey(k) {
+        if (k === Qt.Key_S && (pane.terminalWorking || chat.running)) {
+            if (pane.terminalWorking) {
+                if (steering.installed)
+                    pane.stopTerminal();
+                else
+                    win.toast(qsTr("Turn on Stop and Tell it for terminal chats first (above the box)."));
+            } else {
+                chat.stopSession(transcript.sessionId);
+            }
+            return true;
+        }
+        if (k === Qt.Key_A && pane.canAnswer) {
+            win.toast(steering.allow(transcript.sessionId) ? qsTr("Allowed") : qsTr("Too late. Answer it in its terminal."));
+            return true;
+        }
+        if (k === Qt.Key_D && pane.canAnswer) {
+            win.toast(steering.deny(transcript.sessionId, "") ? qsTr("Denied") : qsTr("Too late. Answer it in its terminal."));
+            return true;
+        }
+        if (k === Qt.Key_F && (pane.inTerminal || pane.liveView === "waiting")) {
+            if (!launcher.focusTerminal(pane.live.pid || 0))
+                win.toast(qsTr("Couldn't find its window. In tmux, switch to it there."));
+            return true;
+        }
+        if (k === Qt.Key_T) {
+            composer.forceActiveFocus();
+            return true;
+        }
+        return false;
+    }
+
     function stopTerminal() {
         steering.stop(transcript.sessionId);
         noteTick++;
@@ -690,7 +723,7 @@ Rectangle {
                         list.positionViewAtBeginning();
                     } else if (k === Qt.Key_End || (k === Qt.Key_G && (event.modifiers & Qt.ShiftModifier)))
                         list.toEnd();
-                    else
+                    else if (!pane.chatKey(k))
                         return;
                     event.accepted = true;
                 }

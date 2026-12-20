@@ -59,7 +59,12 @@ Popup {
         { title: qsTr("Chat"), keys: [
             ["J  K", qsTr("Scroll a little")],
             ["PgUp  PgDn", qsTr("Scroll a page")],
-            ["Home  End", qsTr("Go to the start or the latest")]
+            ["Home  End", qsTr("Go to the start or the latest")],
+            ["S", qsTr("Stop it while it works")],
+            ["T", qsTr("Write: answer, or tell it something")],
+            ["A  D", qsTr("Allow or Deny (Needs your OK)")],
+            ["F", qsTr("Bring its terminal forward")],
+            ["Esc", qsTr("Back to the board")]
         ] },
         { title: qsTr("Writing"), keys: [
             ["Enter", qsTr("Send. While Claude works, it waits in a queue.")],

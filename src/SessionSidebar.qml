@@ -161,6 +161,15 @@ Rectangle {
     }
 
     ListModel { id: rowModel }
+    Timer {
+        id: revealAgain
+        interval: 120
+        onTriggered: {
+            const i = sidebar.indexOfFile(transcript.file);
+            if (i >= 0)
+                list.positionViewAtIndex(i, ListView.Contain);
+        }
+    }
 
     Connections {
         target: sessions
@@ -198,6 +207,8 @@ Rectangle {
         if (win.page === "chat" && i >= 0) {
             list.currentIndex = i;
             list.positionViewAtIndex(i, ListView.Contain);
+            // Rows above it may still be measuring; look once more.
+            revealAgain.restart();
         }
     }
     Component.onCompleted: sync()

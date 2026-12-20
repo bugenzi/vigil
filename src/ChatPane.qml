@@ -129,6 +129,15 @@ Rectangle {
         chat.send(transcript.sessionId, win.folder, message);
         Qt.callLater(list.positionViewAtEnd);
     }
+    // From elsewhere (the map): send `text` to this chat the way Enter in
+    // the box would, so a working terminal chat gets it as Tell it.
+    function sendText(text) {
+        const keep = composer.text;
+        composer.text = text;
+        send();
+        if (composer.text === "")
+            composer.text = keep;
+    }
     // Quick replies: one click sends a common answer.
     function quickSend(text) {
         if (!win.folder)

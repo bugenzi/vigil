@@ -339,6 +339,11 @@ QtObject {
         const i = path.lastIndexOf("/");
         return i >= 0 ? path.slice(i + 1) : path;
     }
+    // A chat's title cut to a short name for a marker: "Checkout button…".
+    function shortTitle(title) {
+        const t = (title || "").trim();
+        return t.length > 22 ? t.slice(0, 21).trim() + "…" : t;
+    }
     // A local path as a file:// address, safe for names with # or spaces.
     function fileUrl(path) {
         return path ? "file://" + path.split("/").map(encodeURIComponent).join("/") : "";

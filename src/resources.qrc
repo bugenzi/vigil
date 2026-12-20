@@ -10,6 +10,8 @@
         <file alias="ChatRow.qml">ChatRow.qml</file>
         <file alias="WhatChanged.qml">WhatChanged.qml</file>
         <file alias="FleetDialog.qml">FleetDialog.qml</file>
+        <file alias="ProjectMapView.qml">ProjectMapView.qml</file>
+        <file alias="AgentMarker.qml">AgentMarker.qml</file>
         <file alias="ImageStrip.qml">ImageStrip.qml</file>
         <file alias="ImageViewer.qml">ImageViewer.qml</file>
         <file alias="DiffLine.qml">DiffLine.qml</file>

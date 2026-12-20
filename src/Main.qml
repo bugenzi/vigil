@@ -144,6 +144,14 @@ ApplicationWindow {
         // picture (1 is the first) in the viewer.
         if (devOpen === "fleet")
             Qt.callLater(() => boardPane.openFleet(folder));
+        // VIGIL_OPEN=map, or replay:<step>, shows the map in big view.
+        if (devOpen === "map" || devOpen.startsWith("replay"))
+            Qt.callLater(() => {
+                rightPane.showGraph();
+                bigGraph = true;
+                if (devOpen.startsWith("replay"))
+                    Qt.callLater(() => rightPane.mapView.startReplay(parseInt(devOpen.split(":")[1] || "0")));
+            });
         if (devShowImage > 0)
             Qt.callLater(() => {
                 const all = transcript.allImages();

@@ -212,6 +212,14 @@ Rectangle {
         function onDataChanged() { pane.foldTick++ }
         function onLoaded() { pane.openRuns = {} }
     }
+    // For screenshots: every folded run of steps open.
+    function openAllRuns() {
+        const o = {};
+        for (let i = 0; i < transcript.count; ++i)
+            if (isQuiet(i) && !isQuiet(i - 1))
+                o[i] = true;
+        openRuns = o;
+    }
     function toggleRun(start) {
         const o = Object.assign({}, openRuns);
         o[start] = !o[start];
@@ -237,32 +245,42 @@ Rectangle {
         let end = i;
         while (isQuiet(end + 1))
             end++;
-        let commands = 0, reads = 0, searches = 0, other = 0, working = false;
+        let commands = 0, reads = 0, searches = 0, agents = 0, web = 0, other = 0, working = false;
         for (let j = start; j <= end; ++j) {
             const r = transcript.get(j);
             if (!r.done)
                 working = true;
-            if (r.tool === "Bash")
+            const kind = ink.kindOf(r.tool);
+            if (kind === "run")
                 commands++;
             else if (r.tool === "Read")
                 reads++;
-            else if (r.tool === "Grep" || r.tool === "Glob")
+            else if (kind === "read")
                 searches++;
+            else if (kind === "agent")
+                agents++;
+            else if (kind === "web")
+                web++;
             else
                 other++;
         }
+        // Each part with its kind, so it shows in the kind's colour and shape.
         const parts = [];
         if (commands)
-            parts.push(qsTr("%n commands", "", commands));
+            parts.push({ kind: "run", text: qsTr("%n commands", "", commands) });
         if (reads)
-            parts.push(qsTr("read %n files", "", reads));
+            parts.push({ kind: "read", text: qsTr("read %n files", "", reads) });
         if (searches)
-            parts.push(qsTr("%n searches", "", searches));
+            parts.push({ kind: "read", text: qsTr("%n searches", "", searches) });
+        if (agents)
+            parts.push({ kind: "agent", text: qsTr("%n with helpers", "", agents) });
+        if (web)
+            parts.push({ kind: "web", text: qsTr("%n on the web", "", web) });
         if (other)
-            parts.push(qsTr("%n other steps", "", other));
+            parts.push({ kind: "other", text: qsTr("%n other steps", "", other) });
         const length = end - start + 1;
-        return { start: start, length: length, working: working,
-                 summary: qsTr("%n steps", "", length) + ": " + parts.join(" · ") };
+        return { start: start, length: length, working: working, parts: parts,
+                 summary: qsTr("%n steps", "", length) + ": " + parts.map(p => p.text).join(" · ") };
     }
 
     // A helper agent's task, from the chat list, for the header.
@@ -324,6 +342,12 @@ Rectangle {
         historySettings.items = JSON.stringify(h);
         historyAt = -1;
     }
+    // For screenshots: types `text` into the box as if you had.
+    function typeForDemo(text) {
+        composer.forceActiveFocus();
+        setComposer(text);
+        updateSuggestions();
+    }
     function setComposer(text) {
         settingText = true;
         composer.text = text;
@@ -371,18 +395,39 @@ Rectangle {
         { name: "/effort", args: true, hint: qsTr("low, medium, high, xhigh, max or default") },
         { name: "/terminal", args: false, hint: qsTr("Continue this chat in the terminal") },
         { name: "/help", args: false, hint: qsTr("Show all shortcuts") },
+        { name: "/usage", args: false, hint: qsTr("How much you used Claude today and this week") },
         // These go to Claude as they are.
         { name: "/compact", args: false, pass: true, hint: qsTr("Sum up the chat so Claude has room again") }
     ]
-    // Your own commands and skills from .claude folders, read once per folder.
+    // Every skill Claude can use here (win.skills: this project's, yours,
+    // Anthropic's and installed plugins'), and your own commands from
+    // .claude/commands folders, read once per folder. Each carries a tag
+    // saying whose it is: "yours" for the ones you wrote.
     property string ownFolder: ""
+    property var ownSkills: null
     property var ownCommands: []
+    function sourceTag(source, name) {
+        switch (source) {
+        case "yours": return qsTr("yours");
+        case "project": return qsTr("this project");
+        case "anthropic": return qsTr("Anthropic");
+        case "plugin": return name.indexOf(":") > 0 ? name.split(":")[0] : qsTr("plugin");
+        default: return "";
+        }
+    }
     function allCommands() {
-        if (ownFolder !== win.folder) {
+        if (ownFolder !== win.folder || ownSkills !== win.skills) {
             ownFolder = win.folder;
-            ownCommands = launcher.claudeCommands(win.folder)
-                                  .filter(c => !commands.some(b => b.name === c.name))
-                                  .map(c => ({ name: c.name, args: true, pass: true, hint: c.hint }));
+            ownSkills = win.skills;
+            const taken = n => commands.some(b => b.name === n);
+            const skills = (win.skills || []).filter(k => !taken("/" + k.name))
+                .map(k => ({ name: "/" + k.name, args: true, pass: true, hint: k.hint || "",
+                             tag: sourceTag(k.source, k.name), own: !!k.custom }));
+            // Commands (.claude/commands) that aren't skills too.
+            const plain = launcher.claudeCommands(win.folder)
+                .filter(c => !taken(c.name) && !skills.some(k => k.name === c.name))
+                .map(c => ({ name: c.name, args: true, pass: true, hint: c.hint || "", tag: qsTr("command"), own: true }));
+            ownCommands = skills.concat(plain);
         }
         return commands.concat(ownCommands);
     }
@@ -437,6 +482,9 @@ Rectangle {
         case "/help":
             pane.helpRequested();
             return true;
+        case "/usage":
+            win.showUsage();
+            return true;
         }
         return false;
     }
@@ -453,10 +501,15 @@ Rectangle {
         mentionStart = -1;
         let list = [];
         if (/^\/\S*$/.test(text)) {
-            const typed = text.toLowerCase();
-            list = allCommands().filter(c => c.name.toLowerCase().startsWith(typed))
-                                .slice(0, 40)
-                                .map(c => ({ kind: "command", label: c.name, hint: c.hint, args: c.args, pass: !!c.pass }));
+            // Fuzzy: "/mkth" finds /omarchy-make-theme. Best match first;
+            // with nothing typed yet, Vigil's own commands, then skills.
+            const all = allCommands();
+            list = all.map((c, i) => ({ c: c, i: i, score: launcher.fuzzyScore(text, c.name, c.hint) }))
+                      .filter(m => m.score > 0)
+                      .sort((a, b) => b.score - a.score || a.i - b.i)
+                      .slice(0, 60)
+                      .map(m => ({ kind: "command", label: m.c.name, hint: m.c.hint, args: m.c.args,
+                                   pass: !!m.c.pass, tag: m.c.tag || "", own: !!m.c.own }));
         } else {
             const m = /(^|\s)@([^\s@]*)$/.exec(before);
             if (m && win.folder) {
@@ -827,12 +880,42 @@ Rectangle {
                                 anchors.verticalCenter: parent.verticalCenter
                             }
                             Text {
-                                text: (slot.open ? "▾  " : "▸  ") + slot.run.summary
+                                text: (slot.open ? "▾  " : "▸  ") + qsTr("%n steps", "", slot.run.length) + ":"
                                 color: Style.dim
                                 font.family: Style.uiFont
                                 font.pixelSize: Style.small
                                 font.letterSpacing: Style.letterSpacing
                                 anchors.verticalCenter: parent.verticalCenter
+                            }
+                            // Each kind with its shape in its colour, then
+                            // the words.
+                            Repeater {
+                                model: slot.showHeader ? (slot.run.parts || []) : []
+                                delegate: Row {
+                                    required property var modelData
+                                    required property int index
+                                    spacing: 5
+                                    anchors.verticalCenter: parent ? parent.verticalCenter : undefined
+                                    Text {
+                                        visible: index > 0
+                                        text: "·"
+                                        color: Style.faint
+                                        font.pixelSize: Style.small
+                                    }
+                                    Text {
+                                        text: ink.glyphFor(modelData.kind)
+                                        color: Style.kindTone(modelData.kind)
+                                        font.family: Style.codeFont
+                                        font.pixelSize: Style.small
+                                    }
+                                    Text {
+                                        text: modelData.text
+                                        color: Style.dim
+                                        font.family: Style.uiFont
+                                        font.pixelSize: Style.small
+                                        font.letterSpacing: Style.letterSpacing
+                                    }
+                                }
                             }
                         }
                         MouseArea {
@@ -1436,7 +1519,7 @@ Rectangle {
                                 parent: composer
                                 x: 0
                                 y: -height - 6
-                                width: Math.min(composer.width, Style.base * 36)
+                                width: Math.min(Math.max(composer.width, Style.base * 30), Style.base * 46)
                                 padding: 4
                                 visible: pane.suggesting
                                 focus: false
@@ -1474,8 +1557,28 @@ Rectangle {
                                                 font.family: modelData.kind === "file" ? Style.codeFont : Style.uiFont
                                                 font.pixelSize: modelData.kind === "file" ? Style.code : Style.base
                                                 font.weight: Font.Medium
-                                                elide: Text.ElideLeft
-                                                Layout.maximumWidth: parent.width * (modelData.hint ? 0.45 : 1)
+                                                // Files keep their name, commands their start.
+                                                elide: modelData.kind === "file" ? Text.ElideLeft : Text.ElideRight
+                                                Layout.maximumWidth: parent.width * (modelData.hint ? 0.5 : 1)
+                                            }
+                                            // Whose it is: "yours", "this project",
+                                            // a plugin's name. Words, not colour.
+                                            Rectangle {
+                                                visible: !!modelData.tag
+                                                Layout.preferredWidth: tagText.implicitWidth + 12
+                                                Layout.preferredHeight: tagText.implicitHeight + 4
+                                                radius: Style.radiusSmall
+                                                color: modelData.own ? Style.skillBg : "transparent"
+                                                border.width: 1
+                                                border.color: modelData.own ? Style.tint(Style.skillTone, 0.6) : Style.line
+                                                Text {
+                                                    id: tagText
+                                                    anchors.centerIn: parent
+                                                    text: modelData.tag || ""
+                                                    color: modelData.own ? Style.skillTone : Style.dim
+                                                    font.family: Style.uiFont
+                                                    font.pixelSize: Math.max(11, Style.small - 1)
+                                                }
                                             }
                                             Text {
                                                 visible: modelData.hint !== ""

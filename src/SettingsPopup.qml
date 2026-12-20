@@ -93,9 +93,15 @@ Popup {
 
         CheckBox {
             Layout.fillWidth: true
-            text: qsTr("Less movement on the board")
+            text: qsTr("Less movement")
             checked: Style.settings.reduceMotion
             onToggled: Style.settings.reduceMotion = checked
+        }
+        CheckBox {
+            Layout.fillWidth: true
+            text: qsTr("Less colour: steps, commands and code in greys")
+            checked: Style.settings.lessColour
+            onToggled: Style.settings.lessColour = checked
         }
 
         SectionLabel {

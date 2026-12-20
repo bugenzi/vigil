@@ -6,7 +6,8 @@
 
 Writes DIR/claude (a fake ~/.claude: projects/ and seen.json) and DIR/work
 (the chats' folders). Ages are counted from now, so take the screenshot
-right after: two chats need you, two are working, two finished earlier.
+right after: two chats need you, a few are working, and the rest finished
+over the last week, across six projects.
 """
 import json
 import os
@@ -80,16 +81,40 @@ def phone(path, button_top):
 seen = {}
 
 
+def with_usage(line, sid, n, at):
+    """What Claude Code writes on each reply: an id, the model, and the
+    tokens it used, so the Usage panel has something to show."""
+    line = json.loads(json.dumps(line))
+    seed = sum(map(ord, sid)) + 7 * n
+    model = "claude-haiku-4-5" if seed % 7 == 0 else "claude-sonnet-4-6" if seed % 4 == 0 else "claude-opus-5-5"
+    line["timestamp"] = time.strftime("%Y-%m-%dT%H:%M:%S.000Z", time.gmtime(at))
+    line["cwd"] = os.path.join(work, sid_project.get(sid, ""))
+    msg = line["message"]
+    msg["id"] = "msg_%s_%d" % (sid[:8], n)
+    msg["model"] = model
+    msg["usage"] = {"input_tokens": 40 + seed % 300, "output_tokens": 600 + (seed * 37) % 4200,
+                    "cache_read_input_tokens": 20000 + (seed * 131) % 60000,
+                    "cache_creation_input_tokens": 1500 + (seed * 17) % 9000}
+    return line
+
+
+sid_project = {}
+
+
 def chat(project, sid, title, lines, age, read=False):
     cwd = os.path.join(work, project)
     os.makedirs(cwd, exist_ok=True)
+    sid_project[sid] = project
     folder = os.path.join(claude, "projects", "-demo-" + project)
     os.makedirs(folder, exist_ok=True)
     path = os.path.join(folder, sid + ".jsonl")
-    with open(path, "w") as f:
-        for line in [user(lines[0], cwd)] + lines[1:] + [{"type": "ai-title", "aiTitle": title}]:
-            f.write(json.dumps(line) + "\n")
     t = now - age
+    with open(path, "w") as f:
+        body = [user(lines[0], cwd)] + lines[1:]
+        for n, line in enumerate(body + [{"type": "ai-title", "aiTitle": title}]):
+            if line.get("type") == "assistant":
+                line = with_usage(line, sid, n, t - (len(body) - n) * 40)
+            f.write(json.dumps(line) + "\n")
     os.utime(path, (t, t))
     if read:
         seen[sid] = int(t * 1000) + 1000
@@ -184,6 +209,80 @@ chat("shop-app", "88888888-bbbb-4000-8000-000000000008", "Free shipping over 50 
       tool(2, "Read", {"file_path": shop + "/tests/cart.test.ts"})],
      6)
 
+# More chats across more projects, so the chat list looks like a real
+# week: a few finished today, some from yesterday, and older ones that
+# fold into "Earlier".
+DAY = 24 * 3600
+
+
+def finished(project, n, title, ask, answer, age):
+    sid = "%08x-%04x-4000-8000-%012x" % (0x90000000 + n, 0x1000 + n, n)
+    chat(project, sid, title, [ask, said(answer)], age, read=True)
+
+
+finished("shop-app", 1, "Rename the cart store", "Rename cartStore to basket",
+         "Renamed it in 6 files. Tests pass.", 1 * DAY + 3600)
+finished("shop-app", 2, "Add a size guide to the product page", "Add a size guide",
+         "Added a size guide under the price, with a table for shoes and shirts.", 3 * DAY)
+finished("shop-app", 3, "Fix the price rounding in euros", "Prices show 9.989 instead of 9.99",
+         "Prices now round to two places everywhere.", 5 * DAY)
+finished("api-server", 4, "Add rate limits to the login route", "Add rate limits to login",
+         "Login now allows 10 tries a minute per address.", 5 * 3600)
+finished("api-server", 5, "Move secrets out of the config file", "Move secrets to env vars",
+         "Secrets now come from the environment. I updated the README.", 4 * DAY)
+finished("blog", 6, "Write a post about the new theme", "Draft a post about the dark mode",
+         "Drafted the post in posts/dark-mode.md, about 600 words.", 2 * DAY + 4 * 3600)
+finished("photo-sync", 7, "Sync only new photos", "Only upload photos that changed",
+         "It now compares file hashes and skips photos it already sent.", 2 * 3600)
+finished("photo-sync", 8, "Show progress while uploading", "Show how far the upload is",
+         "A progress line shows files done, files left and the speed.", 26 * 3600)
+finished("photo-sync", 9, "Retry when the network drops", "Retry uploads when wifi drops",
+         "Uploads retry three times with a short wait in between.", 6 * DAY)
+finished("vigil", 10, "Make the help page easier to read", "Bigger text on the help page",
+         "The help page uses the base size and more space between lines.", 30 * 3600)
+finished("vigil", 11, "Remember the window size", "Remember the window size between runs",
+         "Vigil now opens at the size you left it.", 8 * DAY)
+finished("home-lab", 12, "Back up the media server every night", "Nightly backups for the media server",
+         "A timer runs the backup at 3:00 and keeps the last 7 copies.", 3 * DAY + 3600)
+finished("home-lab", 13, "Update the router firmware notes", "Write down how to update the router",
+         "Wrote docs/router.md with the steps and the rollback plan.", 9 * DAY)
+# One chat that uses a bit of everything, for the colours of each kind of
+# step: commands, edits, reads, a helper agent, a message to it, the web,
+# a skill, and a reply with code in it.
+api = os.path.join(work, "api-server")
+chat("api-server", "aaaaaaaa-1111-4000-8000-00000000000a", "Add a health check endpoint",
+     ["Add a /health endpoint and check how others do it",
+      tool(1, "WebSearch", {"query": "express health check endpoint best practice"}), result(1),
+      tool(2, "WebFetch", {"url": "https://expressjs.com/en/advanced/healthcheck-graceful-shutdown.html",
+                           "prompt": "How should a health check respond?"}), result(2),
+      tool(3, "Grep", {"pattern": "app.get\\(", "path": "src"}), result(3),
+      tool(4, "Read", {"file_path": api + "/src/server.ts"}), result(4),
+      tool(5, "Agent", {"description": "Check the database ping", "subagent_type": "Explore",
+                        "prompt": "Find how the db client pings"}), result(5, "agentId: a3f9c2e71b04d8e5"),
+      tool(6, "SendMessage", {"to": "a3f9c2e71b04d8e5", "message": "Also check the Redis client"}), result(6),
+      edit(7, api + "/src/server.ts", "app.listen(port);",
+           "app.get('/health', (req, res) => res.json({ ok: true }));\napp.listen(port);"), result(7),
+      tool(8, "Bash", {"command": "npm test -- --grep 'health' --reporter dot",
+                       "description": "Run the health tests"}), result(8, "3 passing"),
+      tool(9, "Skill", {"skill": "superwhisper"}), result(9),
+      tool(10, "Bash", {"command": "git commit -m \"Add /health endpoint\" && git log -1 --format=%H"}),
+      result(10, "[main 4e1d2b9] Add /health endpoint\n4e1d2b9c7a0f13e88d2b6f1c09a7e5d3b2c1f0aa"),
+      said("Added `/health`. It answers with `{ ok: true }` and checks the database first:\n\n"
+           "```ts\n// Health check: 200 when the database answers\napp.get('/health', async (req, res) => {\n"
+           "  const ok = await db.ping({ timeout: 500 });\n  res.status(ok ? 200 : 503).json({ ok, at: Date.now() });\n});\n```\n\n"
+           "Run it with:\n\n```sh\n# start the server, then ask it\nnpm run dev &\ncurl -s localhost:3000/health | jq .ok\n```\n\n"
+           "Committed as 4e1d2b9. The helper (agent a3f9c2e71b04d8e5) found the Redis client has no ping, so I left it out.")],
+     2 * 3600, read=True)
+photo = os.path.join(work, "photo-sync")
+chat("photo-sync", "99999999-cccc-4000-8000-000000000009", "Make thumbnails for the album page",
+     ["Make small thumbnails for the album page",
+      tool(1, "Read", {"file_path": photo + "/src/album.py"}), result(1),
+      tool(2, "Grep", {"pattern": "def resize"}), result(2),
+      edit(3, photo + "/src/thumbs.py", "pass", "img.thumbnail((320, 320))"), result(3),
+      tool(4, "Bash", {"command": "pytest tests/test_thumbs.py"}), result(4, "3 passed"),
+      edit(5, photo + "/src/album.py", "full", "thumb")],
+     3)
+
 os.makedirs(claude, exist_ok=True)
 with open(os.path.join(claude, "seen.json"), "w") as f:
     json.dump({"since": 0, "chats": seen}, f)
@@ -197,6 +296,7 @@ for n, (sid, status) in enumerate([("33333333-cccc-4000-8000-000000000003", "bus
                                    ("44444444-dddd-4000-8000-000000000004", "busy"),
                                    ("77777777-aaaa-4000-8000-000000000007", "busy"),
                                    ("88888888-bbbb-4000-8000-000000000008", "waiting"),
+                                   ("99999999-cccc-4000-8000-000000000009", "busy"),
                                    ("22222222-bbbb-4000-8000-000000000002", "waiting")]):
     with open(os.path.join(claude, "sessions", "%d.json" % (1 + n)), "w") as f:
         json.dump({"pid": 1, "sessionId": sid, "status": status, "procStart": start}, f)

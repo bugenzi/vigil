@@ -95,6 +95,33 @@ private slots:
         QCOMPARE(list[2].toMap().value("name").toString(), QString("/notes"));
         QCOMPARE(list[2].toMap().value("hint").toString(), QString("Take notes"));
     }
+    void slashMatchesFuzzily() {
+        // No words yet: everything matches.
+        QCOMPARE(Launcher::fuzzyScore("/", "/review"), 1);
+        // Same name, then a start, a word start, anywhere, in order.
+        const int same = Launcher::fuzzyScore("/review", "/review");
+        const int start = Launcher::fuzzyScore("/rev", "/review");
+        const int word = Launcher::fuzzyScore("/con", "omarchy-contribute");
+        const int inside = Launcher::fuzzyScore("tribu", "omarchy-contribute");
+        const int letters = Launcher::fuzzyScore("mkth", "omarchy-make-theme");
+        const int described = Launcher::fuzzyScore("hyprland", "omarchy", "Hyprland, keybindings, monitors");
+        QVERIFY(same > start);
+        QVERIFY(start > word);
+        QVERIFY(word > inside);
+        QVERIFY(inside > letters);
+        QVERIFY(letters > described);
+        QVERIFY(described > 0);
+        // Case never matters; a plugin's prefix is part of its name.
+        QVERIFY(Launcher::fuzzyScore("/REV", "/review") > 0);
+        QVERIFY(Launcher::fuzzyScore("sec", "claude-security:threat-model") > 0);
+        QVERIFY(Launcher::fuzzyScore("threat", "claude-security:threat-model") > 600);
+        // Short words in a description don't count, and missing letters fail.
+        QCOMPARE(Launcher::fuzzyScore("hq", "omarchy", "hq is short"), -1);
+        QCOMPARE(Launcher::fuzzyScore("zzz", "review", "reviews code"), -1);
+        // A shorter name wins among starts: /plan before /planning-poker.
+        QVERIFY(Launcher::fuzzyScore("pla", "plan") > Launcher::fuzzyScore("pla", "planning-poker"));
+    }
+
     void skillsAreGroupedBySource() {
         QTemporaryDir project, home;
         auto put = [](const QString &path, const QByteArray &text) {

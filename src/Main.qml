@@ -68,7 +68,7 @@ ApplicationWindow {
     // don't steal their keys.
     readonly property bool typing: activeFocusItem !== null && activeFocusItem.cursorPosition !== undefined
                                    && activeFocusItem.readOnly !== true
-    readonly property bool overlayOpen: help.opened || settingsPopup.opened || imageViewer.opened || chatPane.dialogOpen
+    readonly property bool overlayOpen: help.opened || usagePanel.opened || settingsPopup.opened || imageViewer.opened || chatPane.dialogOpen
 
     // A picture, large. `list` is every picture to flip through (the open
     // chat's when left out).
@@ -142,6 +142,8 @@ ApplicationWindow {
             Qt.callLater(boardPane.focusFirst);
         // For screenshots: VIGIL_SHOW_IMAGE=<n> opens the open chat's nth
         // picture (1 is the first) in the viewer.
+        if (devOpen === "usage")
+            Qt.callLater(showUsage);
         if (devOpen === "fleet")
             Qt.callLater(() => boardPane.openFleet(folder));
         // VIGIL_OPEN=chat:<session id> opens that chat.
@@ -149,6 +151,26 @@ ApplicationWindow {
             const s = sessions.find(devOpen.slice(5));
             if (s.file)
                 Qt.callLater(() => win.openChat(s.file, s.cwd));
+        }
+        // VIGIL_OPEN=steps:<session id> opens that chat with every run of
+        // steps unfolded.
+        if (devOpen.startsWith("steps:")) {
+            const s = sessions.find(devOpen.slice(6));
+            if (s.file) {
+                Qt.callLater(() => win.openChat(s.file, s.cwd));
+                devStepsTimer.start();
+            }
+        }
+        // VIGIL_OPEN=type:<session id>:<text> opens that chat and types
+        // the text into its box ("/" shows the suggestions).
+        if (devOpen.startsWith("type:")) {
+            const parts = devOpen.split(":");
+            const s = sessions.find(parts[1]);
+            if (s.file) {
+                Qt.callLater(() => win.openChat(s.file, s.cwd));
+                devTypeTimer.text = parts.slice(2).join(":");
+                devTypeTimer.start();
+            }
         }
         // VIGIL_OPEN=map, or replay:<step>, shows the map in big view.
         // tell:<file> picks that file (relative to the project) and opens
@@ -285,6 +307,9 @@ ApplicationWindow {
         toastTimer.restart();
     }
 
+    // How much you have used Claude Code (the Usage button, /usage).
+    function showUsage() { usagePanel.open() }
+
     function setSidebar(open) {
         Style.settings.sidebarOpen = open;
     }
@@ -358,6 +383,26 @@ ApplicationWindow {
         onActivated: {
             win.setSidebar(true);
             sidebar.focusSearch();
+        }
+    }
+    // The chat below or above the open one, from anywhere, even while
+    // typing (Alt with an arrow types nothing).
+    Shortcut {
+        sequence: "Alt+Down"
+        context: Qt.ApplicationShortcut
+        enabled: !win.overlayOpen
+        onActivated: {
+            win.setSidebar(true);
+            sidebar.stepChat(1);
+        }
+    }
+    Shortcut {
+        sequence: "Alt+Up"
+        context: Qt.ApplicationShortcut
+        enabled: !win.overlayOpen
+        onActivated: {
+            win.setSidebar(true);
+            sidebar.stepChat(-1);
         }
     }
     Shortcut {
@@ -439,11 +484,38 @@ ApplicationWindow {
                 onSettingsRequested: settingsPopup.open()
             }
 
+            // The chat list's edge: drag it to make the list wider or
+            // narrower (remembered); double-click for the default width.
             Rectangle {
                 Layout.fillHeight: true
                 Layout.preferredWidth: 1
-                color: Style.hairline
+                z: 10
+                color: edgeDrag.pressed || edgeDrag.containsMouse ? Style.tint(theme.accent, 0.6) : Style.hairline
                 visible: win.sidebarOpen
+                MouseArea {
+                    id: edgeDrag
+                    anchors.fill: parent
+                    anchors.leftMargin: -4
+                    anchors.rightMargin: -4
+                    hoverEnabled: true
+                    cursorShape: Qt.SplitHCursor
+                    property real startX: 0
+                    property int startWidth: 0
+                    onPressed: mouse => {
+                        startX = mapToItem(null, mouse.x, 0).x;
+                        startWidth = Style.sidebarWidth;
+                    }
+                    onPositionChanged: mouse => {
+                        if (!pressed)
+                            return;
+                        const dx = (mapToItem(null, mouse.x, 0).x - startX) * (LayoutMirroring.enabled ? -1 : 1);
+                        Style.settings.sidebarWidth = Math.max(Style.sidebarMinWidth, Math.min(Style.sidebarMaxWidth, Math.round(startWidth + dx)));
+                    }
+                    onDoubleClicked: Style.settings.sidebarWidth = 0
+                    ToolTip.visible: containsMouse && !pressed
+                    ToolTip.delay: 800
+                    ToolTip.text: qsTr("Drag to resize the chat list. Double-click for the usual width.")
+                }
             }
 
             ColumnLayout {
@@ -582,8 +654,24 @@ ApplicationWindow {
         }
     }
 
+    Timer {
+        id: devStepsTimer
+        interval: 1200
+        onTriggered: chatPane.openAllRuns()
+    }
+    Timer {
+        id: devTypeTimer
+        property string text: ""
+        interval: 1200
+        onTriggered: chatPane.typeForDemo(text)
+    }
+
     HelpOverlay {
         id: help
+    }
+
+    UsagePanel {
+        id: usagePanel
     }
 
     ImageViewer {

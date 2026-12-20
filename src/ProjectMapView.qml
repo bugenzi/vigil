@@ -332,7 +332,8 @@ FocusScope {
                 anchors.centerIn: parent
                 visible: projectMap.blocks.length === 0
                 color: Style.dim
-                text: view.root ? qsTr("No files found in %1.").arg(Style.shortPath(view.root)) : qsTr("Open a chat to see its project.")
+                text: projectMap.loading ? qsTr("Reading files…")
+                    : view.root ? qsTr("No files found in %1.").arg(Style.shortPath(view.root)) : qsTr("Open a chat to see its project.")
             }
 
             Repeater {

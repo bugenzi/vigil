@@ -558,6 +558,8 @@ private slots:
         write(dir.path() + "/.cache/c", "x");
         ProjectMap map;
         map.setRoot(dir.path());
+        QVERIFY(map.loading());  // listed on a worker thread
+        QTRY_VERIFY(!map.loading());
         QCOMPARE(map.fileCount(), 1);
         QCOMPARE(map.blocks().value(0).toMap().value("label").toString(), QString("src"));
         QCOMPARE(map.blockOf(dir.path() + "/src/a.py"), 0);

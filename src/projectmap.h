@@ -26,6 +26,8 @@ class ProjectMap : public QObject {
     Q_PROPERTY(int fileCount READ fileCount NOTIFY changed)
     // More files than kMaxFiles: only the first ones are mapped.
     Q_PROPERTY(bool truncated READ truncated NOTIFY changed)
+    // Files are being listed (on a worker thread, so the window never waits).
+    Q_PROPERTY(bool loading READ loading NOTIFY changed)
 
 public:
     static constexpr int kMaxFiles = 6000;
@@ -41,8 +43,9 @@ public:
     QVariantList blocks() const { return m_blocks; }
     int fileCount() const { return m_fileCount; }
     bool truncated() const { return m_truncated; }
+    bool loading() const { return m_loading; }
 
-    // Rescans the same root (files added or removed).
+    // Rescans the same root (files added or removed), in the background.
     Q_INVOKABLE void refresh();
     // The block a file belongs to (its index in blocks), or -1.
     Q_INVOKABLE int blockOf(const QString &path) const;
@@ -76,4 +79,6 @@ private:
     QHash<QString, int> m_blockOf;
     int m_fileCount = 0;
     bool m_truncated = false;
+    bool m_loading = false;
+    int m_generation = 0;  // newest scan; older results are dropped
 };

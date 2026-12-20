@@ -7,6 +7,9 @@
 #include <QHash>
 #include <QProcess>
 #include <QSet>
+#include <QThread>
+
+#include <memory>
 
 #include <algorithm>
 #include <cmath>
@@ -18,6 +21,11 @@ void ProjectMap::setRoot(const QString &root) {
     if (clean == m_root)
         return;
     m_root = clean;
+    // Another project: don't keep showing the old one while this one loads.
+    m_groups.clear();
+    m_fileCount = 0;
+    m_truncated = false;
+    layout();
     refresh();
 }
 
@@ -30,16 +38,45 @@ void ProjectMap::setAspect(double aspect) {
 }
 
 void ProjectMap::refresh() {
-    m_groups.clear();
-    m_fileCount = 0;
-    m_truncated = false;
-    if (!m_root.isEmpty() && QFileInfo(m_root).isDir()) {
-        const QStringList files = listFiles(m_root, kMaxFiles, &m_truncated);
-        m_fileCount = int(files.size());
-        m_groups = group(files, kMaxBlocks);
+    const int generation = ++m_generation;
+    const QString root = m_root;
+    if (root.isEmpty() || !QFileInfo(root).isDir()) {
+        m_groups.clear();
+        m_fileCount = 0;
+        m_truncated = false;
+        m_loading = false;
+        layout();
+        emit changed();
+        return;
     }
-    layout();
+    // git ls-files or a walk can take seconds on a big repo: do it on a
+    // worker thread and keep showing the old map (or "Reading files…").
+    struct Result {
+        QList<Group> groups;
+        int count = 0;
+        bool truncated = false;
+    };
+    auto result = std::make_shared<Result>();
+    QThread *thread = QThread::create([root, result] {
+        const QStringList files = listFiles(root, kMaxFiles, &result->truncated);
+        result->count = int(files.size());
+        result->groups = group(files, kMaxBlocks);
+    });
+    connect(thread, &QThread::finished, thread, &QObject::deleteLater);
+    // Queued to this object: dropped if the map is gone, ignored if stale.
+    connect(thread, &QThread::finished, this, [this, generation, result] {
+        if (generation != m_generation)
+            return;
+        m_groups = result->groups;
+        m_fileCount = result->count;
+        m_truncated = result->truncated;
+        m_loading = false;
+        layout();
+        emit changed();
+    });
+    m_loading = true;
     emit changed();
+    thread->start(QThread::LowPriority);
 }
 
 void ProjectMap::layout() {

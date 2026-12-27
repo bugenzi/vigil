@@ -37,6 +37,7 @@ class Sessions : public QObject {
     //               still has the chat open, so Vigil must not resume it
     //   pid         that process, or 0
     //   recent      the last few steps, oldest first, "<id>\t<words>"
+    //   recentTools the tool of each of those steps, in the same order
     Q_PROPERTY(QVariantList sessions READ sessions NOTIFY changed)
     Q_PROPERTY(QString error READ error NOTIFY changed)
     // How many chats are waiting for you, and how many are working.

@@ -12,6 +12,8 @@
 #include <QTimer>
 #include <QUrl>
 
+#include "chatlist.h"
+#include "ink.h"
 #include "chats.h"
 #include "launcher.h"
 #include "repo.h"
@@ -21,6 +23,7 @@
 #include "theme.h"
 #include "transcript.h"
 #include "translator.h"
+#include "usage.h"
 #include "voice.h"
 
 int main(int argc, char *argv[]) {
@@ -95,6 +98,10 @@ int main(int argc, char *argv[]) {
                       demo.isEmpty() ? QString() : demo + "/state/steer");
     steering.startHeartbeat();
     ProjectMap projectMap;
+    ChatList chatList;
+    Ink ink;
+    // What you used, read from the same logs (the demo folder in screenshots).
+    Usage usage(demo.isEmpty() ? QString() : demo + "/projects");
 
     QQmlApplicationEngine engine;
     QObject::connect(&translator, &Translator::changed, &engine, &QQmlEngine::retranslate);
@@ -109,6 +116,9 @@ int main(int argc, char *argv[]) {
     context->setContextProperty("voice", &voice);
     context->setContextProperty("steering", &steering);
     context->setContextProperty("projectMap", &projectMap);
+    context->setContextProperty("chatList", &chatList);
+    context->setContextProperty("usage", &usage);
+    context->setContextProperty("ink", &ink);
     // A folder passed on the command line opens its newest chat first.
     context->setContextProperty("startFolder", app.arguments().value(1));
     context->setContextProperty("devShowImage", qEnvironmentVariableIntValue("VIGIL_SHOW_IMAGE"));
@@ -120,6 +130,11 @@ int main(int argc, char *argv[]) {
 
     // For README pictures and design checks: VIGIL_SCREENSHOT=out.png saves
     // the window after VIGIL_SCREENSHOT_DELAY ms (default 2500) and quits.
+    // For screenshots: VIGIL_WINDOW=1280x1200 sizes the window.
+    const QStringList size = qEnvironmentVariable("VIGIL_WINDOW").split('x');
+    if (size.size() == 2)
+        if (auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().first()))
+            window->resize(size[0].toInt(), size[1].toInt());
     const QString shot = qEnvironmentVariable("VIGIL_SCREENSHOT");
     if (!shot.isEmpty()) {
         auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().first());

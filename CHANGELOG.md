@@ -5,6 +5,46 @@ All notable changes to Vigil. Versions follow [Semantic Versioning](https://semv
 ## Unreleased
 
 ### Added
+- **A chat list with room to breathe.** The list is wider (about 320 px)
+  and you can drag its edge to resize it; Vigil remembers. Titles get two
+  lines, and the whole title shows on hover or keyboard focus.
+- **Projects you can tell apart.** Each project has a header with a
+  monogram badge ("SA" for shop-app) in a colour from your Omarchy theme,
+  and how many chats need you or work, as a shape and a number
+  (◆ 1 · ◇ 2). Board cards carry the same badge. Click a header, or press
+  Enter or ←/→, to fold a project shut; Vigil remembers.
+- **What matters first.** Projects with a chat that needs you come first,
+  then working ones. Inside, chats that need you, then working, then the
+  newest. Chats older than two days fold into "Earlier (n)".
+- **Rows that show life.** A working chat says what it does now
+  ("Editing Checkout.tsx"), changing with a soft fade, with a slowly
+  breathing mark and its last steps as dots. Chats that need you have a
+  bar in the theme's attention colour. Done chats are quieter. "Less
+  movement" turns the motion off.
+- **Alt+↑ / Alt+↓** open the chat above or below, from anywhere.
+- The open chat has a filled background and a bar, and the Board sits at
+  the top as a card with a big "need you" count.
+- **Usage.** The Usage button under the chat list, or /usage, shows how
+  much you used Claude today and in the last 7 days, in big numbers:
+  tokens in and out, cache, a small bar per day, the model mix, and the
+  projects and chats that used the most. Read from your chat logs on this
+  computer, never sent anywhere. Plan limits are not shown: Claude Code
+  doesn't share them with other apps, so the panel says where to see them.
+- **A little colour.** Each step in a chat shows what kind it is, in a
+  calm colour from your Omarchy theme, always with a shape and a word:
+  $ Run (green), ✎ Edit (blue), ⌕ Read and Search (cyan, quieter),
+  ⇄ Agent and Message (magenta), ⊕ Web (orange), ✦ Skill. Commands show
+  the program in colour, flags dimmer, paths and strings softly tinted.
+  Ids (tasks, agents, commits) are short chips: hover for the whole id,
+  click to copy. Code in replies gets light colour for keywords, strings
+  and numbers, with comments in quiet italics. Every colour is checked
+  to read as text (WCAG AA). In a grey theme, each grey palette colour
+  gives way to a calm built-in hue. "Less colour" in Aa turns it all grey.
+- **A better / menu.** It lists every skill Claude can use in the chat's
+  folder (this project's, yours, Anthropic's and installed plugins'), with
+  your own commands, and matches loosely: /mkth finds
+  omarchy-make-theme. Each shows its one-line description and whose it is
+  ("yours", "this project", or the plugin's name).
 - **The board.** Vigil opens on every Claude Code chat as a card, across
   projects. Chats that need you come first, then the ones working, then the
   last 24 hours. Each card says its state in a large word with a shape

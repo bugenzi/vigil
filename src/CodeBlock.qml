@@ -48,6 +48,10 @@ Rectangle {
         y: header.height + 6
         width: parent.width - 24
         code: true
-        text: block.code
+        // A light touch of colour (keywords, strings, numbers, quiet
+        // italic comments) for languages Vigil knows; else plain.
+        readonly property bool coloured: !Style.settings.lessColour && ink.knows(block.lang)
+        textFormat: coloured ? TextEdit.RichText : TextEdit.PlainText
+        text: coloured ? ink.highlight(block.code, block.lang, Style.codeColors) : block.code
     }
 }

@@ -42,6 +42,9 @@ struct Tail {
     // board's live strip. Each is "<tool_use id>\t<words>", so a step can
     // be told apart from an identical one before it.
     QStringList recent;
+    // The tool of each of those steps ("Bash", "Edit"), in the same order,
+    // so each can show in its kind's colour.
+    QStringList recentTools;
     // Every tool call since your last prompt, oldest first, with results.
     QList<Step> turn;
     // Up to three local pictures from this turn, oldest first: ones Claude

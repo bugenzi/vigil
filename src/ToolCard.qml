@@ -5,6 +5,10 @@ import QtQuick.Layouts
 // One tool call: what Claude did, in one line, with the file it touched as a
 // chip that shows the file's changes. Edits show their removed and added
 // lines; the output stays folded until asked for.
+//
+// Its kind (run, edit, read, agent, web, skill) shows as a thin bar and a
+// tag in the kind's colour, with a shape and a word, never colour alone.
+// Commands are coloured lightly; ids are short chips.
 Rectangle {
     id: card
     property string tool: ""
@@ -27,6 +31,12 @@ Rectangle {
     readonly property bool hasDiff: editsFile && (oldText !== "" || newText !== "")
     // For file tools the chip says it all; other tools show their summary.
     readonly property string line: filePath !== "" ? "" : summary
+    readonly property string kind: ink.kindOf(tool)
+    readonly property color tone: Style.kindTone(kind)
+    readonly property bool isCommand: kind === "run" && line !== ""
+    // The line cut into words and ids, when it holds any ids.
+    readonly property var parts: isCommand || line === "" ? [] : ink.splitIds(line)
+    readonly property bool hasIds: parts.some(p => p.id)
 
     implicitHeight: col.implicitHeight + 16
     radius: Math.min(8, Math.max(4, theme.radius))
@@ -41,6 +51,16 @@ Rectangle {
         radius: 2
         color: Style.removedBar
     }
+    // The kind's colour, as a thin bar down the left edge.
+    Rectangle {
+        visible: !card.isError
+        x: 1
+        y: 6
+        width: 3
+        height: parent.height - 12
+        radius: 1.5
+        color: card.kind === "read" || card.kind === "other" ? Style.tint(card.tone, 0.55) : card.tone
+    }
 
     ColumnLayout {
         id: col
@@ -54,8 +74,12 @@ Rectangle {
             spacing: 8
 
             TagLabel {
-                text: card.isSkill ? qsTr("Skill") : card.tool
-                tone: card.isSkill ? Style.skillTone : card.editsFile ? theme.accent : Style.dim
+                text: ink.glyphFor(card.kind) + "  " + ink.wordFor(card.tool)
+                tone: card.tone
+                ToolTip.visible: tagHover.hovered && ink.wordFor(card.tool) !== card.tool
+                ToolTip.delay: 600
+                ToolTip.text: card.tool
+                HoverHandler { id: tagHover }
             }
             TagLabel {
                 visible: card.customSkill
@@ -101,15 +125,61 @@ Rectangle {
                 }
             }
 
+            // A command: the program in the run colour, flags dimmer,
+            // strings and paths softly tinted.
             Text {
-                visible: card.line !== ""
+                visible: card.isCommand
+                Layout.fillWidth: true
+                text: card.isCommand ? ink.command(card.line, Style.commandColors) : ""
+                textFormat: Text.StyledText
+                elide: Text.ElideRight
+                maximumLineCount: 1
+                color: Style.dim
+                font.family: Style.codeFont
+                font.pixelSize: Style.small
+            }
+            // Words with ids in them: each id a short chip.
+            Row {
+                id: idRow
+                visible: card.hasIds
+                Layout.fillWidth: true
+                clip: true
+                spacing: 4
+                Repeater {
+                    model: card.hasIds ? card.parts : []
+                    delegate: Loader {
+                        required property var modelData
+                        anchors.verticalCenter: parent ? parent.verticalCenter : undefined
+                        sourceComponent: modelData.id ? idPart : wordPart
+                        Component {
+                            id: idPart
+                            IdChip { value: modelData.text }
+                        }
+                        Component {
+                            id: wordPart
+                            // The last words end in "…" when the line is long.
+                            Text {
+                                text: modelData.text.trim()
+                                width: Math.min(implicitWidth, Math.max(0, idRow.width - (parent ? parent.x : 0)))
+                                elide: Text.ElideRight
+                                maximumLineCount: 1
+                                color: Style.dim
+                                font.family: Style.uiFont
+                                font.pixelSize: Style.small
+                            }
+                        }
+                    }
+                }
+            }
+            Text {
+                visible: card.line !== "" && !card.isCommand && !card.hasIds
                 Layout.fillWidth: true
                 text: card.line
                 elide: Text.ElideRight
                 maximumLineCount: 1
                 color: card.isSkill ? Style.text : Style.dim
                 font.weight: card.isSkill ? Font.Medium : Font.Normal
-                font.family: card.tool === "Bash" ? Style.codeFont : Style.uiFont
+                font.family: Style.uiFont
                 font.pixelSize: Style.small
             }
             Item {

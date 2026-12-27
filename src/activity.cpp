@@ -304,6 +304,7 @@ Tail parse(const QByteArray &data) {
                 continue;
             tail.recent.prepend(block.value("id").toString() + '\t'
                                 + describeStep(block.value("name").toString(), block.value("input").toObject()));
+            tail.recentTools.prepend(block.value("name").toString());
         }
     }
 

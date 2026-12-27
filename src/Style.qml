@@ -19,8 +19,14 @@ QtObject {
         property real chatSplit: 0.55
         // Less movement: no pulse on working chats, no sliding steps.
         property bool reduceMotion: false
+        // Less colour: steps, commands and code in plain greys.
+        property bool lessColour: false
         // The board's welcome was read and put away ("Got it").
         property bool welcomeDone: false
+        // The chat list's width in px, dragged by hand; 0 is the default.
+        property int sidebarWidth: 0
+        // Projects folded shut in the chat list, by folder, as JSON.
+        property string collapsedProjects: "[]"
         // Bumped when the defaults change, so old saved values move once.
         property int version: 0
 
@@ -71,7 +77,19 @@ QtObject {
     readonly property int radiusSmall: Math.min(6, theme.radius)
     // How long hover and selection changes take: quick, but not a jump.
     readonly property int fast: 140
-    readonly property int sidebarWidth: Math.round(base * 15)
+    // The chat list: roomy by default, so titles get two calm lines; drag
+    // its edge to change it (remembered).
+    readonly property int sidebarDefaultWidth: Math.max(300, Math.min(360, grid(base * 21.5)))
+    readonly property int sidebarMinWidth: Math.max(240, grid(base * 16))
+    readonly property int sidebarMaxWidth: Math.max(sidebarMinWidth, grid(base * 40))
+    // In the list: each project's monogram badge, the thin line in its
+    // colour that ties its chats to it, and where the chats' words start.
+    readonly property int badgeSize: Math.round(base * 1.9)
+    readonly property int spineX: pad + Math.round(badgeSize / 2) - 1
+    readonly property int listIndent: pad + badgeSize + gap + 4
+    readonly property int sidebarWidth: settings.sidebarWidth > 0
+                                        ? Math.max(sidebarMinWidth, Math.min(sidebarMaxWidth, settings.sidebarWidth))
+                                        : sidebarDefaultWidth
 
     // Scrolling. One wheel notch moves about three lines; a touchpad moves
     // the content exactly as far as the fingers did.
@@ -256,6 +274,38 @@ QtObject {
     readonly property color skillBg: Qt.tint(panel, tint(skillTone, 0.04))
     readonly property color skillBgSoft: "transparent"
 
+    // A kind of step's colour (Ink.kindOf: run, edit, read, agent, web,
+    // skill), from the theme's palette and readable as text. Always beside
+    // the kind's word and shape. Plain grey with "Less colour".
+    function kindTone(kind) {
+        if (settings.lessColour)
+            return dim;
+        if (kind === "skill")
+            return skillTone;
+        const ink = theme.ink || {};
+        return ink[kind] || dim;
+    }
+    // Colours for Ink.highlight (code) and Ink.command (a shell command),
+    // as "#rrggbb" strings. Comments stay quiet; flags dimmer than words.
+    readonly property var codeColors: settings.lessColour ? ({}) : ({
+        keyword: String((theme.ink || {}).keyword || text),
+        string: String((theme.ink || {}).string || text),
+        number: String((theme.ink || {}).number || text),
+        comment: String(faint)
+    })
+    readonly property var commandColors: settings.lessColour ? ({}) : ({
+        name: String(kindTone("run")),
+        flag: String(faint),
+        string: String(Qt.tint(dim, tint((theme.ink || {}).string || dim, 0.35)))
+    })
+
+    // A project's own colour, from its stable number (ChatList.hue) and the
+    // theme's palette. Always beside its name and monogram, never alone.
+    function projectTone(hue) {
+        const p = theme.palette || [];
+        return p.length ? p[Math.abs(hue || 0) % p.length] : groupNeutral;
+    }
+
     // `c` with alpha `a`, for soft accent tints.
     function tint(c, a) {
         const q = Qt.lighter(c, 1.0);
@@ -269,6 +319,16 @@ QtObject {
         running: true
         repeat: true
         onTriggered: style.now = Date.now()
+    }
+
+    // Token counts, short and plain: 980, 34 k, 1.2 M.
+    function tokens(n) {
+        n = Math.round(n || 0);
+        if (n < 1000)
+            return String(n);
+        if (n < 1000000)
+            return (n < 10000 ? (n / 1000).toFixed(1).replace(/\.0$/, "") : Math.round(n / 1000)) + " k";
+        return (n < 10000000 ? (n / 1000000).toFixed(1).replace(/\.0$/, "") : Math.round(n / 1000000)) + " M";
     }
 
     function timeAgo(ms) {

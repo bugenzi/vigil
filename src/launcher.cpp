@@ -2,6 +2,7 @@
 
 #include "activity.h"
 
+#include <algorithm>
 #include <QRegularExpression>
 
 #include <QClipboard>
@@ -345,4 +346,44 @@ QVariantList Launcher::skillsIn(const QString &projectClaude, const QString &hom
 
 QVariantList Launcher::skills(const QString &folder) const {
     return skillsIn(folder.isEmpty() ? QString() : QDir(folder).filePath(".claude"), QDir::homePath() + "/.claude");
+}
+
+int Launcher::fuzzyScore(const QString &query, const QString &name, const QString &hint) {
+    auto bare = [](QString t) {
+        t = t.trimmed().toLower();
+        return t.startsWith('/') ? t.mid(1) : t;
+    };
+    const QString q = bare(query), n = bare(name);
+    if (q.isEmpty())
+        return 1;
+    if (n == q)
+        return 1000;
+    if (n.startsWith(q))
+        return 900 - std::min<int>(100, n.size() - q.size());
+    auto isBreak = [](QChar c) { return c == '-' || c == '_' || c == ':' || c == ' ' || c == '.' || c == '/'; };
+    for (int i = 1; i < n.size(); ++i)
+        if (isBreak(n[i - 1]) && n.mid(i).startsWith(q))
+            return 700 - std::min<int>(100, i);
+    if (const int at = n.indexOf(q); at >= 0)
+        return 550 - std::min<int>(100, at);
+    // Its letters in order: fewer gaps and more word starts score higher.
+    int pos = 0, gaps = 0, starts = 0, last = -1;
+    for (const QChar c : q) {
+        while (pos < n.size() && n[pos] != c)
+            ++pos;
+        if (pos >= n.size()) {
+            last = -2;
+            break;
+        }
+        if (last >= 0 && pos != last + 1)
+            ++gaps;
+        if (pos == 0 || isBreak(n[pos - 1]))
+            ++starts;
+        last = pos++;
+    }
+    if (last != -2)
+        return std::max(150, 400 - 25 * gaps + 20 * starts);
+    if (q.size() >= 3 && hint.toLower().contains(q))
+        return 100;
+    return -1;
 }
